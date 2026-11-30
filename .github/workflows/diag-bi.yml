@@ -15,9 +15,16 @@ jobs:
           test -n "$BI_DATABASE_URL" || { echo "secret BI_DATABASE_URL vazio"; exit 1; }
           cat > q.sql <<'SQL'
           \pset pager off
-          \echo === acn 21/10 ===
-          SELECT id_loja, nome_loja, id_curto, to_char(data_hora_pedido,'HH24:MI') h, status_final_pedido st, valor_itens, taxa_entrega_cliente tx, valor_liquido liq, total_pago_cliente pago
-          FROM public.pedidos WHERE id_loja::text = '3219231' AND data_hora_pedido >= '2026-10-21' AND data_hora_pedido < '2026-10-22' ORDER BY data_hora_pedido;
+          \echo === plataformas ===
+          SELECT * FROM silver.dim_plataforma;
+          \echo === operacoes por plataforma ===
+          SELECT o.id_plataforma, count(*) FROM silver.dim_operacao o GROUP BY 1;
+          \echo === gold por plataforma ===
+          SELECT id_plataforma, periodo_tipo, count(*), min(data_inicio), max(data_inicio) FROM gold.financeiro_periodo GROUP BY 1,2 ORDER BY 1,2;
+          \echo === lojas com mais de uma plataforma ===
+          SELECT l.id_loja, l.nome_loja, string_agg(o.id_operacao||':'||o.id_plataforma||':'||o.nome_operacao, ' ; ') ops FROM silver.dim_loja l JOIN silver.dim_operacao o ON o.id_loja=l.id_loja GROUP BY 1,2 HAVING count(DISTINCT o.id_plataforma)>1 LIMIT 15;
+          \echo === colunas dim_operacao / alias ===
+          SELECT table_name, string_agg(column_name, ',' ORDER BY ordinal_position) FROM information_schema.columns WHERE table_schema='silver' AND table_name IN ('dim_operacao','dim_operacao_alias','dim_loja','dim_plataforma') GROUP BY 1;
           SQL
           docker run --rm -e BI_DATABASE_URL -v "$PWD:/w" postgres:18 \
             sh -c 'psql "$BI_DATABASE_URL" -X -f /w/q.sql > /w/saida.txt 2>&1 || true'
