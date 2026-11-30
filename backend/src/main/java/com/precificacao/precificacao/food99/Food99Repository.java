@@ -47,6 +47,12 @@ public class Food99Repository {
         }
     }
 
+    /** Lojas que já tiveram uma coleta concluída (as outras ainda precisam do histórico). */
+    public java.util.Set<String> jaColetadas() {
+        return new java.util.HashSet<>(jdbc.queryForList(
+                "SELECT shop_id FROM food99_loja WHERE ultima_coleta IS NOT NULL", String.class));
+    }
+
     public void coletaOk(String shopId, OffsetDateTime agora) {
         jdbc.update("UPDATE food99_loja SET ultima_coleta = ?, erro = NULL WHERE shop_id = ?", agora, shopId);
     }

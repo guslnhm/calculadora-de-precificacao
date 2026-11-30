@@ -28,6 +28,8 @@ public class Food99Service {
     /** Período de cada consulta ao extrato (a 99 não documenta limite; blocos pequenos são mais seguros). */
     static final int DIAS_POR_CONSULTA = 7;
     static final int MAX_DIAS = 120;
+    /** Na primeira coleta de uma loja recém-vinculada, quantos dias de histórico buscar. */
+    static final int DIAS_HISTORICO_LOJA_NOVA = 90;
 
     public record Resultado(int lojas, int lancamentos, List<String> erros) {
     }
@@ -76,10 +78,15 @@ public class Food99Service {
     /** Relê os últimos N dias (até ontem) de todas as lojas vinculadas. */
     public Resultado coletarRecentes() {
         LocalDate ontem = LocalDate.now(clock.withZone(zona)).minusDays(1);
-        return coletar(ontem.minusDays(Math.max(1, props.diasReler()) - 1L), ontem);
+        return coletar(ontem.minusDays(Math.max(1, props.diasReler()) - 1L), ontem, true);
     }
 
     public Resultado coletar(LocalDate de, LocalDate ate) {
+        return coletar(de, ate, false);
+    }
+
+    /** @param historicoNovas loja sem coleta anterior busca os últimos DIAS_HISTORICO_LOJA_NOVA dias, não só o período */
+    Resultado coletar(LocalDate de, LocalDate ate, boolean historicoNovas) {
         if (de.isAfter(ate) || de.plusDays(MAX_DIAS).isBefore(ate)) {
             throw new IllegalArgumentException("Período inválido (máximo " + MAX_DIAS + " dias)");
         }
@@ -95,6 +102,7 @@ public class Food99Service {
                 registrar(agora, 0, 0, List.of("Lista de lojas: " + e.getMessage()));
                 throw e;
             }
+            java.util.Set<String> antigas = historicoNovas ? repo.jaColetadas() : java.util.Set.of();
             repo.salvarLojas(lojas, agora);
             int n = 0;
             int lidas = 0;
@@ -105,8 +113,10 @@ public class Food99Service {
                 }
                 lidas++;
                 String codigo = l.appShopId() != null ? l.appShopId() : l.shopId();
+                LocalDate desde = historicoNovas && !antigas.contains(l.shopId())
+                        ? ate.minusDays(DIAS_HISTORICO_LOJA_NOVA - 1L) : de;
                 try {
-                    for (LocalDate ini = de; !ini.isAfter(ate); ini = ini.plusDays(DIAS_POR_CONSULTA)) {
+                    for (LocalDate ini = desde; !ini.isAfter(ate); ini = ini.plusDays(DIAS_POR_CONSULTA)) {
                         LocalDate fim = ini.plusDays(DIAS_POR_CONSULTA - 1L).isAfter(ate) ? ate : ini.plusDays(DIAS_POR_CONSULTA - 1L);
                         int pagina = 1;
                         Food99Client.Pagina p;
