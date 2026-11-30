@@ -113,6 +113,9 @@ public class Food99Service {
                         do {
                             p = client.extrato(codigo, ini, fim, pagina);
                             n += repo.salvarLancamentos(l.shopId(), p.itens(), zona, agora);
+                            if (l.nome() == null && !p.itens().isEmpty()) {
+                                repo.nomeSeFaltar(l.shopId(), p.itens().get(0).path("shopName").asText(null));
+                            }
                             pagina++;
                         } while (pagina <= p.totalPaginas());
                     }

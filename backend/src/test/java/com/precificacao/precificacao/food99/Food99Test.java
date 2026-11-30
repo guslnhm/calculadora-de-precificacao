@@ -60,12 +60,12 @@ public class Food99Test {
             }
             case Food99Client.AUTORIZADAS -> {
                 assertThat(corpo.get("sign")).isEqualTo(Food99Client.assinar(corpo, "segredo"));
-                if (autorizadasFalha) {
+                if (autorizadasFalha || (Integer) corpo.get("page_no") > 1) {
                     yield ler("{\"errno\":10006,\"errmsg\":\"Permission denied\"}");
                 }
                 // formato real da 99 (30/11): shops, total_page, total_cnt
                 yield ler("""
-                        {"errno":0,"errmsg":"ok","data":{"page_no":1,"page_size":15,"total_page":1,"total_cnt":2,"shops":[
+                        {"errno":0,"errmsg":"ok","data":{"page_no":1,"page_size":15,"total_page":2,"total_cnt":2,"shops":[
                           {"shop_id":5764608924570091908,"app_shop_id":"loja-1","shop_name":"Burger 99","bound_flag":1},
                           {"shop_id":5764608924570091999,"shop_name":"Sem vínculo","bound_flag":0}]}}""");
             }
@@ -146,7 +146,7 @@ public class Food99Test {
         assertThat(dias).hasSize(1);
         Food99Service.DiaReais d = dias.get(0);
         assertThat(d.dia()).isEqualTo(LocalDate.parse("2026-11-25"));
-        assertThat(d.loja()).isEqualTo("Burger 99");
+        assertThat(d.loja()).isEqualTo("Burger 99");   // nome da v3 mesmo com a 2ª página falhando
         assertThat(d.shopId()).isEqualTo("5764608924570091908"); // id de 64 bits sem arredondar
         assertThat(d.pedidos()).isEqualTo(1);
         assertThat(d.cancelados()).isEqualTo(1);
@@ -170,10 +170,13 @@ public class Food99Test {
 
     @Test
     void semAListaDeAutorizadasUsaAListaDeVinculadas() {
+        service.coletarRecentes();                 // 1ª coleta: com nome
         autorizadasFalha = true;
         Food99Service.Resultado r = service.coletarRecentes();
         assertThat(r.erros()).isEmpty();
         assertThat(r.lojas()).isEqualTo(1);
+        // o nome que já tinha não é apagado pela lista sem nomes
+        assertThat(service.dias(LocalDate.parse("2026-11-25"), LocalDate.parse("2026-11-25")).get(0).loja()).isEqualTo("Burger 99");
         assertThat(service.dias(LocalDate.parse("2026-11-25"), LocalDate.parse("2026-11-25")).get(0).liquido())
                 .isEqualByComparingTo("28.00");
     }
