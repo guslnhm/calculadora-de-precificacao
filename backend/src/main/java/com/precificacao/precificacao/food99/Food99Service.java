@@ -65,6 +65,10 @@ public class Food99Service {
         return rodando.get();
     }
 
+    public Map<String, Object> diagnostico() {
+        return client.diagnostico();
+    }
+
     public String linkAutorizacao() {
         return client.linkAutorizacao();
     }
