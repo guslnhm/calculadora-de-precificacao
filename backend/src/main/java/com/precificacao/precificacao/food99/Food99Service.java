@@ -45,6 +45,8 @@ public class Food99Service {
     private final Clock clock;
     private final ZoneId zona;
     private final AtomicBoolean rodando = new AtomicBoolean(false);
+    /** Resultado da última coleta (para a tela): quando, quantas lojas/lançamentos e o erro, se houve. */
+    private volatile Map<String, Object> ultima = Map.of();
 
     public Food99Service(Food99Client client, Food99Repository repo, Food99Properties props, Clock clock,
                          IfoodProperties ifood) {
@@ -80,9 +82,15 @@ public class Food99Service {
         if (!rodando.compareAndSet(false, true)) {
             return new Resultado(0, 0, List.of("Já tem uma coleta da 99Food rodando"));
         }
+        OffsetDateTime agora = OffsetDateTime.now(clock);
         try {
-            OffsetDateTime agora = OffsetDateTime.now(clock);
-            List<Food99Client.Loja> lojas = client.lojas();
+            List<Food99Client.Loja> lojas;
+            try {
+                lojas = client.lojas();
+            } catch (RuntimeException e) {
+                registrar(agora, 0, 0, List.of("Lista de lojas: " + e.getMessage()));
+                throw e;
+            }
             repo.salvarLojas(lojas, agora);
             int n = 0;
             int lidas = 0;
@@ -111,14 +119,25 @@ public class Food99Service {
                     erros.add((l.nome() != null ? l.nome() : l.shopId()) + ": " + e.getMessage());
                 }
             }
+            registrar(agora, lidas, n, erros);
             return new Resultado(lidas, n, erros);
         } finally {
             rodando.set(false);
         }
     }
 
+    private void registrar(OffsetDateTime quando, int lojas, int lancamentos, List<String> erros) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("quando", quando.toInstant().toString());
+        m.put("lojas", lojas);
+        m.put("lancamentos", lancamentos);
+        m.put("erros", erros);
+        ultima = m;
+    }
+
     public Map<String, Object> situacao() {
         Map<String, Object> m = new LinkedHashMap<>();
+        m.put("ultimaColeta", ultima);
         m.put("configurado", configurado());
         m.put("coletaAtiva", props.coletaAtiva());
         m.put("rodando", rodando());

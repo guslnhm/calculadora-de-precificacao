@@ -114,6 +114,15 @@ export default function Food99() {
           </button>
         </div>
         {msg && <div style={{ fontSize: 13, color: cor.verde }}>{msg}</div>}
+        {sit?.ultimaColeta?.quando && (
+          <div style={{ fontSize: 12, color: cor.textoSuave }}>
+            Última coleta {quando(sit.ultimaColeta.quando)}: {sit.ultimaColeta.lojas} loja(s) vinculada(s) lida(s),{" "}
+            {sit.ultimaColeta.lancamentos} lançamento(s)
+            {(sit.ultimaColeta.erros || []).map((e) => (
+              <div key={e} style={{ color: cor.ruim, wordBreak: "break-word" }}>{e}</div>
+            ))}
+          </div>
+        )}
         {(sit?.lojas || []).length === 0 && <div style={{ fontSize: 13, color: cor.textoSuave }}>Nenhuma loja ainda. Rode uma coleta depois que a loja autorizar.</div>}
         {(sit?.lojas || []).map((l) => (
           <div key={l.shop_id} style={{ fontSize: 13, display: "flex", gap: 8, flexWrap: "wrap" }}>
