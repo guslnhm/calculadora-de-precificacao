@@ -49,7 +49,8 @@ export default function Food99() {
       a.comissao += Number(d.comissao);
       a.taxas += Number(d.taxaPagamento) + Number(d.taxaEntrega);
       a.ofertas += Number(d.descontoLoja) + Number(d.subsidio99);
-      a.offline += Number(d.valeRefeicao) + Number(d.dinheiro);
+      // a 99 manda o recebido direto (vale/dinheiro) negativo, como desconto do repasse; aqui entra como valor recebido
+      a.offline += Math.abs(Number(d.valeRefeicao)) + Math.abs(Number(d.dinheiro));
       a.outros += Number(d.outrosLancamentos);
       a.dias += 1;
       m.set(d.shopId, a);
