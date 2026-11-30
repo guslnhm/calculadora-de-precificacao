@@ -15,16 +15,15 @@ jobs:
           test -n "$BI_DATABASE_URL" || { echo "secret BI_DATABASE_URL vazio"; exit 1; }
           cat > q.sql <<'SQL'
           \pset pager off
-          \echo === plataformas ===
-          SELECT * FROM silver.dim_plataforma;
-          \echo === operacoes por plataforma ===
-          SELECT o.id_plataforma, count(*) FROM silver.dim_operacao o GROUP BY 1;
-          \echo === gold por plataforma ===
-          SELECT id_plataforma, periodo_tipo, count(*), min(data_inicio), max(data_inicio) FROM gold.financeiro_periodo GROUP BY 1,2 ORDER BY 1,2;
-          \echo === lojas com mais de uma plataforma ===
-          SELECT l.id_loja, l.nome_loja, string_agg(o.id_operacao||':'||o.id_plataforma||':'||o.nome_operacao, ' ; ') ops FROM silver.dim_loja l JOIN silver.dim_operacao o ON o.id_loja=l.id_loja GROUP BY 1,2 HAVING count(DISTINCT o.id_plataforma)>1 LIMIT 15;
-          \echo === colunas dim_operacao / alias ===
-          SELECT table_name, string_agg(column_name, ',' ORDER BY ordinal_position) FROM information_schema.columns WHERE table_schema='silver' AND table_name IN ('dim_operacao','dim_operacao_alias','dim_loja','dim_plataforma') GROUP BY 1;
+          \echo === operacoes com dados 99 no gold ===
+          SELECT f.id_operacao, l.nome_loja, o.nome_operacao, count(*) linhas, min(f.data_inicio), max(f.data_inicio),
+                 (SELECT count(*) FROM gold.financeiro_periodo g WHERE g.id_operacao=f.id_operacao AND g.id_plataforma=1) linhas_ifood
+          FROM gold.financeiro_periodo f JOIN silver.dim_operacao o ON o.id_operacao=f.id_operacao JOIN silver.dim_loja l ON l.id_loja=o.id_loja
+          WHERE f.id_plataforma=2 GROUP BY 1,2,3 ORDER BY 2,3;
+          \echo === alias 99 ===
+          SELECT a.id_operacao, a.nome_origem, a.id_loja_origem FROM silver.dim_operacao_alias a WHERE a.id_plataforma=2 ORDER BY 2;
+          \echo === exemplo linha 99 gold ===
+          SELECT periodo_tipo, data_inicio, qtd_pedidos, valor_itens, valor_bruto, valor_liquido, recebido_via_loja, repasse, custo_plataforma FROM gold.financeiro_periodo WHERE id_plataforma=2 ORDER BY data_inicio DESC LIMIT 3;
           SQL
           docker run --rm -e BI_DATABASE_URL -v "$PWD:/w" postgres:18 \
             sh -c 'psql "$BI_DATABASE_URL" -X -f /w/q.sql > /w/saida.txt 2>&1 || true'
