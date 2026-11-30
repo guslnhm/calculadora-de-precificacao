@@ -8,7 +8,7 @@ import LancamentosBase from "../components/painel/LancamentosBase";
 import ConsultaBase from "../components/painel/ConsultaBase";
 import Food99 from "../components/painel/Food99";
 import { baseApi } from "../services/api";
-import { campo, cor, moverPeriodo, rotuloPeriodo } from "../components/painel/fmt";
+import { campo, cor, moverPeriodo, PLATAFORMAS, rotuloPeriodo } from "../components/painel/fmt";
 
 const ABAS = [
   { id: "carteira", rotulo: "Carteira" },
@@ -28,6 +28,7 @@ export default function PainelPage({ mentorado = false }) {
   const [aba, setAba] = useState("carteira");
   const [tipo, setTipo] = useState("SEMANAL");
   const [inicio, setInicio] = useState(null); // null = último período fechado
+  const [plataforma, setPlataforma] = useState("TODAS");
   const [carteira, setCarteira] = useState(null);
   const [lojaChave, setLojaChave] = useState(null);
   const [loja, setLoja] = useState(null);
@@ -45,7 +46,8 @@ export default function PainelPage({ mentorado = false }) {
     setCarregando(true);
     setErro("");
     try {
-      const c = await painelApi.carteira(tipo, inicio);
+      // Valores do Portal são lançados por plataforma (iFood): ali a carteira vem só com o iFood
+      const c = await painelApi.carteira(tipo, inicio, aba === "lancamentos" ? "IFOOD" : plataforma);
       setCarteira(c);
       // mentorado com uma loja só: abre direto o boletim dela
       if (mentorado && c?.linhas?.length === 1 && !jaAbriuSozinho.current) {
@@ -58,20 +60,20 @@ export default function PainelPage({ mentorado = false }) {
     } finally {
       setCarregando(false);
     }
-  }, [tipo, inicio, mentorado]);
+  }, [tipo, inicio, plataforma, aba, mentorado]);
 
   const carregarLoja = useCallback(async () => {
     if (!lojaChave) return;
     setCarregando(true);
     setErro("");
     try {
-      setLoja(await painelApi.loja(lojaChave, tipo, inicio, 12));
+      setLoja(await painelApi.loja(lojaChave, tipo, inicio, 12, plataforma));
     } catch (e) {
       setErro(e.message);
     } finally {
       setCarregando(false);
     }
-  }, [lojaChave, tipo, inicio]);
+  }, [lojaChave, tipo, inicio, plataforma]);
 
   useEffect(() => {
     if (aba === "carteira" || aba === "lancamentos") carregarCarteira();
@@ -107,11 +109,23 @@ export default function PainelPage({ mentorado = false }) {
         <div>
           <h1 style={{ margin: 0, fontSize: 24 }}>Painel</h1>
           <div style={{ fontSize: 12, color: cor.textoSuave }}>
-            {mentorado ? "Resultados da sua operação no iFood · atualizado todo dia com os números de ontem" : "Resultados das lojas · iFood (Analytics, D-1) + histórico do BI"}
+            {mentorado ? "Resultados da sua operação · atualizado todo dia com os números de ontem" : "Resultados das lojas · iFood (Analytics, D-1) + 99Food (API) + histórico do BI"}
           </div>
         </div>
         {aba !== "coleta" && aba !== "sql" && aba !== "99food" && (
           <div style={{ marginLeft: "auto", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            {aba !== "lancamentos" && (
+              <div style={{ display: "flex", border: `1px solid ${cor.bordaCampo}`, borderRadius: 8, overflow: "hidden" }} title="Plataforma">
+                {PLATAFORMAS.map((p) => (
+                  <button key={p.id} onClick={() => setPlataforma(p.id)}
+                          style={{ padding: "8px 12px", border: "none", cursor: "pointer", fontSize: 13,
+                            background: plataforma === p.id ? cor.destaque : cor.campo, color: plataforma === p.id ? "#fff" : cor.texto,
+                            fontWeight: plataforma === p.id ? 700 : 400 }}>
+                    {p.rotulo}
+                  </button>
+                ))}
+              </div>
+            )}
             <div style={{ display: "flex", border: `1px solid ${cor.bordaCampo}`, borderRadius: 8, overflow: "hidden" }}>
               {["SEMANAL", "MENSAL"].map((t) => (
                 <button key={t} onClick={() => trocarTipo(t)}

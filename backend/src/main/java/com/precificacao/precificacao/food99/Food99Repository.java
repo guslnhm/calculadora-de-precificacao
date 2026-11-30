@@ -57,6 +57,31 @@ public class Food99Repository {
         jdbc.update("UPDATE food99_loja SET ultima_coleta = ?, erro = NULL WHERE shop_id = ?", agora, shopId);
     }
 
+    /** Coleta concluída de {@code desde} em diante: a API passa a cobrir a loja a partir do menor dia já coletado. */
+    public void coletaOk(String shopId, OffsetDateTime agora, LocalDate desde) {
+        jdbc.update("UPDATE food99_loja SET ultima_coleta = ?, erro = NULL, "
+                + "historico_desde = LEAST(COALESCE(historico_desde, ?), ?) WHERE shop_id = ?",
+                agora, Date.valueOf(desde), Date.valueOf(desde), shopId);
+    }
+
+    /** Loja da 99 com vínculo, nome e cobertura da API. */
+    public record LojaVinculo(String shopId, String nome, boolean vinculada, LocalDate historicoDesde, String chave,
+                              String metodo) {
+    }
+
+    public List<LojaVinculo> lojasComVinculo() {
+        return jdbc.query("SELECT l.shop_id, l.nome, l.vinculada, l.historico_desde, v.chave, v.metodo "
+                + "FROM food99_loja l LEFT JOIN food99_vinculo v ON v.shop_id = l.shop_id ORDER BY l.nome",
+                (rs, i) -> new LojaVinculo(rs.getString(1), rs.getString(2), rs.getBoolean(3),
+                        rs.getDate(4) == null ? null : rs.getDate(4).toLocalDate(), rs.getString(5), rs.getString(6)));
+    }
+
+    public void salvarVinculo(String shopId, String chave, String metodo, OffsetDateTime agora) {
+        jdbc.update("INSERT INTO food99_vinculo (shop_id, chave, metodo, atualizado_em) VALUES (?, ?, ?, ?) "
+                + "ON CONFLICT (shop_id) DO UPDATE SET chave = EXCLUDED.chave, metodo = EXCLUDED.metodo, "
+                + "atualizado_em = EXCLUDED.atualizado_em", shopId, chave, metodo, agora);
+    }
+
     public void coletaErro(String shopId, String erro) {
         jdbc.update("UPDATE food99_loja SET erro = ? WHERE shop_id = ?", erro, shopId);
     }
@@ -147,6 +172,7 @@ public class Food99Repository {
     /** Só para testes. */
     void limparTudo() {
         jdbc.update("DELETE FROM food99_lancamento");
+        jdbc.update("DELETE FROM food99_vinculo");
         jdbc.update("DELETE FROM food99_loja");
     }
 }

@@ -174,7 +174,11 @@ export function GraficoLinha({ series, rotulos, formato, altura = 200, marcas = 
 }
 
 /** Barras verticais. itens: [{ rotulo, valor, dica }]. */
-export function GraficoBarras({ itens, formato, altura = 180, corBarra = cor.serie1 }) {
+/**
+ * Barras por item. Com `partes` ([{ nome, cor, valor }]) a barra é empilhada (ex.: iFood + 99),
+ * com 2px de folga entre os pedaços e só o topo arredondado.
+ */
+export function GraficoBarras({ itens, formato, altura = 180, corBarra = cor.serie1, partes }) {
   const [ref, largura] = useLargura();
   const [foco, setFoco] = useState(null);
   const m = { e: 76, d: 8, t: 10, b: 26 };
@@ -188,6 +192,7 @@ export function GraficoBarras({ itens, formato, altura = 180, corBarra = cor.ser
 
   return (
     <div ref={ref} style={{ position: "relative" }}>
+      {partes && <Legenda series={partes} />}
       <svg width={largura} height={altura} style={{ display: "block" }} onMouseLeave={() => setFoco(null)}>
         {passos.map((p) => (
           <g key={p}>
@@ -205,10 +210,30 @@ export function GraficoBarras({ itens, formato, altura = 180, corBarra = cor.ser
           const r = Math.min(4, larguraBarra / 2, alt);
           const x0 = cx - larguraBarra / 2;
           const d = alt <= 0 ? "" : `M${x0},${m.t + h} V${topo + r} Q${x0},${topo} ${x0 + r},${topo} H${x0 + larguraBarra - r} Q${x0 + larguraBarra},${topo} ${x0 + larguraBarra},${topo + r} V${m.t + h} Z`;
+          const opacidade = foco === null || foco === i ? 1 : 0.45;
+          let pilha = null;
+          if (partes && it.partes) {
+            // de baixo para cima; o último pedaço com valor leva o topo arredondado
+            const vals = it.partes.map((p) => Math.max(0, Number(p.valor) || 0));
+            const ultimo = vals.reduce((u, v, k) => (v > 0 ? k : u), -1);
+            let base = m.t + h;
+            pilha = vals.map((v, k) => {
+              if (v <= 0) return null;
+              const a = (v / max) * h;
+              const yTopo = base - a;
+              const folga = k > 0 && base < m.t + h ? 2 : 0;
+              const yBase = base - folga;
+              base = yTopo;
+              if (yBase - yTopo <= 0) return null;
+              const rr = k === ultimo ? Math.min(4, larguraBarra / 2, yBase - yTopo) : 0;
+              const dd = `M${x0},${yBase} V${yTopo + rr} Q${x0},${yTopo} ${x0 + rr},${yTopo} H${x0 + larguraBarra - rr} Q${x0 + larguraBarra},${yTopo} ${x0 + larguraBarra},${yTopo + rr} V${yBase} Z`;
+              return <path key={k} d={dd} fill={it.partes[k].cor} opacity={opacidade} />;
+            });
+          }
           return (
             <g key={i} onMouseEnter={() => setFoco(i)}>
               <rect x={m.e + banda * i} y={m.t} width={banda} height={h} fill="transparent" />
-              <path d={d} fill={corBarra} opacity={foco === null || foco === i ? 1 : 0.45} />
+              {pilha || <path d={d} fill={corBarra} opacity={opacidade} />}
               {(i % passoRotulo === 0 || i === itens.length - 1) && (
                 <text x={cx} y={altura - 8} textAnchor="middle" fontSize={11} fill={cor.textoSuave}>
                   {it.rotulo}
@@ -223,7 +248,13 @@ export function GraficoBarras({ itens, formato, altura = 180, corBarra = cor.ser
           x={m.e + banda * foco + banda / 2}
           y={y(Number(itens[foco].valor) || 0)}
           largura={largura}
-          linhas={[{ rotulo: itens[foco].dica || itens[foco].rotulo }, { rotulo: "Valor", valor: formato(itens[foco].valor) }]}
+          linhas={[
+            { rotulo: itens[foco].dica || itens[foco].rotulo },
+            ...(partes && itens[foco].partes
+              ? itens[foco].partes.filter((p) => p.valor != null).map((p) => ({ rotulo: p.nome, valor: formato(p.valor), cor: p.cor }))
+              : []),
+            { rotulo: partes ? "Total" : "Valor", valor: formato(itens[foco].valor) },
+          ]}
         />
       )}
     </div>

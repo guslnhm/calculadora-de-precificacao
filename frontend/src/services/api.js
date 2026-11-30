@@ -561,8 +561,9 @@ export async function baixarPlanilhaCustos(lojaId, nomeArquivo) {
 }
 
 export const painelApi = {
-  carteira: (tipo, inicio) => requisicao("GET", `/painel/carteira${query({ tipo, inicio })}`),
-  loja: (chave, tipo, inicio, quantos) => requisicao("GET", `/painel/loja${query({ chave, tipo, inicio, quantos })}`),
+  carteira: (tipo, inicio, plataforma) => requisicao("GET", `/painel/carteira${query({ tipo, inicio, plataforma })}`),
+  loja: (chave, tipo, inicio, quantos, plataforma) =>
+    requisicao("GET", `/painel/loja${query({ chave, tipo, inicio, quantos, plataforma })}`),
   salvarManual: (dados) => requisicao("PUT", "/painel/manual", dados),
   status: () => requisicao("GET", "/painel/status"),
   coletar: () => requisicao("POST", "/painel/coletar"),
@@ -592,6 +593,9 @@ export const food99Api = {
   diagnostico: () => requisicao("GET", "/painel/99food/diagnostico"),
   coletar: (de, ate) => requisicao("POST", `/painel/99food/coletar${query({ de, ate })}`),
   dias: (de, ate) => requisicao("GET", `/painel/99food/dias${query({ de, ate })}`),
+  vinculos: () => requisicao("GET", "/painel/99food/vinculos"),
+  vincular: (shopId, chave) => requisicao("PUT", `/painel/99food/vinculos/${encodeURIComponent(shopId)}`, { chave }),
+  vincularAutomatico: () => requisicao("POST", "/painel/99food/vinculos/automatico"),
 };
 
 /** Envia um arquivo (multipart). */

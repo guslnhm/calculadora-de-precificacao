@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { caixa, campo, cor, FONTES, inteiro, minutos, percentual, reais, reaisCurto, variacao, vazio } from "./fmt";
+import { caixa, campo, cor, FONTES, inteiro, minutos, nomePlataforma, percentual, reais, reaisCurto, seloPlataforma, variacao, vazio } from "./fmt";
 
 /** Cartão de número grande com variação. */
 export function Cartao({ titulo, valor, delta, nota, destaque }) {
@@ -58,7 +58,6 @@ function Destaques({ titulo, linhas, valor, cor: c, onAbrir }) {
 
 export default function Carteira({ dados, onAbrirLoja }) {
   const [busca, setBusca] = useState("");
-  const [plataforma, setPlataforma] = useState("");
   const [ordem, setOrdem] = useState({ id: "faturamento", desc: true });
 
   const linhas = useMemo(() => {
@@ -66,7 +65,6 @@ export default function Carteira({ dados, onAbrirLoja }) {
     const col = COLUNAS.find((c) => c.id === ordem.id);
     return (dados?.linhas || [])
       .filter((l) => !t || (l.nome || "").toLowerCase().includes(t))
-      .filter((l) => !plataforma || l.plataforma === plataforma)
       .sort((a, b) => {
         const va = col.valor(a);
         const vb = col.valor(b);
@@ -76,7 +74,7 @@ export default function Carteira({ dados, onAbrirLoja }) {
         const r = col.num ? Number(va) - Number(vb) : String(va).localeCompare(String(vb));
         return ordem.desc ? -r : r;
       });
-  }, [dados, busca, plataforma, ordem]);
+  }, [dados, busca, ordem]);
 
   if (!dados) return null;
   const t = dados.totais || {};
@@ -87,7 +85,6 @@ export default function Carteira({ dados, onAbrirLoja }) {
     .sort((a, b) => b.variacao.faturamento - a.variacao.faturamento).slice(0, 5);
   const fechadas = (dados.linhas || []).filter((l) => Number(l.atual?.perdaEstimada) > 0)
     .sort((a, b) => b.atual.perdaEstimada - a.atual.perdaEstimada).slice(0, 5);
-  const plataformas = [...new Set((dados.linhas || []).map((l) => l.plataforma))];
 
   return (
     <div style={{ display: "grid", gap: 16, minWidth: 0, gridTemplateColumns: "minmax(0, 1fr)" }}>
@@ -109,12 +106,6 @@ export default function Carteira({ dados, onAbrirLoja }) {
       <div style={caixa}>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 12, alignItems: "center" }}>
           <input placeholder="Buscar loja..." value={busca} onChange={(e) => setBusca(e.target.value)} style={campo} />
-          {plataformas.length > 1 && (
-            <select value={plataforma} onChange={(e) => setPlataforma(e.target.value)} style={campo}>
-              <option value="">Todas as plataformas</option>
-              {plataformas.map((p) => <option key={p} value={p}>{p === "IFOOD" ? "iFood" : p === "99FOOD" ? "99Food" : p}</option>)}
-            </select>
-          )}
           <span style={{ color: cor.textoSuave, fontSize: 12, marginLeft: "auto" }}>{linhas.length} loja(s) · clique numa loja para ver o boletim</span>
         </div>
         <div style={{ overflowX: "auto" }}>
@@ -144,7 +135,7 @@ export default function Carteira({ dados, onAbrirLoja }) {
                     <td style={{ border: "none", padding: "8px 10px", maxWidth: 280 }}>
                       <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
                         <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{l.nome}</span>
-                        {l.plataforma !== "IFOOD" && <span style={{ fontSize: 10, color: cor.amarelo }}>{l.plataforma === "99FOOD" ? "99Food" : l.plataforma}</span>}
+                        {(l.plataformas || []).map((p) => <span key={p} style={seloPlataforma(p)}>{nomePlataforma(p)}</span>)}
                         <Selo fonte={a.fonte} />
                       </div>
                     </td>

@@ -42,6 +42,7 @@ public class Food99Service {
     }
 
     private final Food99Client client;
+    private Food99Vinculos vinculos;
     private final Food99Repository repo;
     private final Food99Properties props;
     private final Clock clock;
@@ -57,6 +58,11 @@ public class Food99Service {
         this.props = props;
         this.clock = clock;
         this.zona = ifood.zona();
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setVinculos(Food99Vinculos vinculos) {
+        this.vinculos = vinculos;
     }
 
     public boolean configurado() {
@@ -129,11 +135,18 @@ public class Food99Service {
                             pagina++;
                         } while (pagina <= p.totalPaginas());
                     }
-                    repo.coletaOk(l.shopId(), agora);
+                    repo.coletaOk(l.shopId(), agora, desde);
                 } catch (RuntimeException e) {
                     log.warn("99Food: extrato da loja {} ({}) falhou: {}", l.nome(), l.shopId(), e.getMessage());
                     repo.coletaErro(l.shopId(), e.getMessage());
                     erros.add((l.nome() != null ? l.nome() : l.shopId()) + ": " + e.getMessage());
+                }
+            }
+            if (vinculos != null) {
+                try {
+                    vinculos.autoVincular();
+                } catch (RuntimeException e) {
+                    log.warn("99Food: vínculo automático com o painel falhou: {}", e.getMessage());
                 }
             }
             registrar(agora, lidas, n, erros);

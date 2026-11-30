@@ -70,16 +70,18 @@ public class PainelController {
     @GetMapping("/carteira")
     public PainelService.Carteira carteira(@RequestParam(defaultValue = "SEMANAL") String tipo,
                                            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate inicio,
+                                           @RequestParam(defaultValue = "TODAS") String plataforma,
                                            HttpServletRequest http) {
         Sessao s = Sessao.de(http);
-        return painel.carteira(tipo, inicio, s != null && s.mentorado() ? s.lojas() : null);
+        return painel.carteira(tipo, inicio, s != null && s.mentorado() ? s.lojas() : null, plataforma);
     }
 
     @GetMapping("/loja")
     public PainelService.Loja loja(@RequestParam String chave, @RequestParam(defaultValue = "SEMANAL") String tipo,
                                    @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate inicio,
-                                   @RequestParam(defaultValue = "12") int quantos) {
-        return painel.loja(chave, tipo, inicio, Math.min(Math.max(quantos, 2), 52));
+                                   @RequestParam(defaultValue = "12") int quantos,
+                                   @RequestParam(defaultValue = "TODAS") String plataforma) {
+        return painel.loja(chave, tipo, inicio, Math.min(Math.max(quantos, 2), 52), plataforma);
     }
 
     @PutMapping("/manual")

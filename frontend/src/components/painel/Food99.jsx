@@ -12,6 +12,75 @@ function quando(v) {
   return new Date(v).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
 
+/** Loja da 99 → loja do painel, para o boletim somar iFood e 99 (ou mostrar só a 99). */
+function VinculosPainel() {
+  const [dados, setDados] = useState(null);
+  const [msg, setMsg] = useState("");
+
+  const carregar = useCallback(() => {
+    food99Api.vinculos().then(setDados).catch((e) => setMsg(e.message));
+  }, []);
+
+  useEffect(() => {
+    carregar();
+  }, [carregar]);
+
+  async function trocar(shopId, chave) {
+    setMsg("Salvando...");
+    try {
+      await food99Api.vincular(shopId, chave);
+      setMsg("Vínculo salvo");
+      carregar();
+    } catch (e) {
+      setMsg(e.message);
+    }
+  }
+
+  async function automatico() {
+    setMsg("Procurando pelo nome...");
+    try {
+      const r = await food99Api.vincularAutomatico();
+      setMsg(`${r.vinculadas} loja(s) ligadas a uma loja do painel`);
+      carregar();
+    } catch (e) {
+      setMsg(e.message);
+    }
+  }
+
+  const vinculos = dados?.vinculos || [];
+  const opcoes = dados?.opcoes || [];
+  return (
+    <div style={{ ...caixa, display: "grid", gap: 10 }}>
+      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+        <div style={{ fontWeight: 700 }}>Lojas no boletim</div>
+        <span style={{ fontSize: 12, color: cor.textoSuave }}>
+          ligue cada loja da 99 à mesma loja do iFood para o boletim somar as duas; sem par, ela aparece sozinha como loja da 99
+        </span>
+        <button style={{ ...botao, marginLeft: "auto", background: cor.campo, border: `1px solid ${cor.bordaCampo}` }} onClick={automatico}>
+          Ligar pelo nome
+        </button>
+      </div>
+      {msg && <div style={{ fontSize: 12, color: cor.textoSuave }}>{msg}</div>}
+      {vinculos.length === 0 && <div style={{ fontSize: 13, color: cor.textoSuave }}>Nenhuma loja da 99 coletada ainda.</div>}
+      {vinculos.map((v) => (
+        <div key={v.shopId} style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", fontSize: 13,
+                                     padding: "6px 0", borderTop: `1px solid ${cor.grade}` }}>
+          <span style={{ fontWeight: 600, minWidth: 220 }}>{v.nome || v.shopId}</span>
+          <span style={{ color: cor.textoSuave }}>→</span>
+          <select value={v.chave?.startsWith("99:") ? "" : v.chave || ""} onChange={(e) => trocar(v.shopId, e.target.value)}
+                  style={{ ...campo, maxWidth: 340 }}>
+            <option value="">Só 99 (loja separada)</option>
+            {opcoes.map((o) => <option key={o.chave} value={o.chave}>{o.nome}</option>)}
+          </select>
+          <span style={{ fontSize: 11, color: v.metodo === "MANUAL" ? cor.verde : cor.textoSuave }}>
+            {v.metodo === "MANUAL" ? "definido à mão" : v.metodo === "NOME" ? "pelo nome — confira" : "sem par"}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function Food99() {
   const [sit, setSit] = useState(null);
   const [dias, setDias] = useState([]);
@@ -149,6 +218,8 @@ export default function Food99() {
           </div>
         ))}
       </div>
+
+      <VinculosPainel />
 
       <div style={{ ...caixa, display: "grid", gap: 10 }}>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
