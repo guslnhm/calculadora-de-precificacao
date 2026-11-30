@@ -40,13 +40,17 @@ export default function Food99() {
   const porLoja = useMemo(() => {
     const m = new Map();
     for (const d of dias) {
-      const a = m.get(d.shopId) || { loja: d.loja, pedidos: 0, cancelados: 0, valorItens: 0, liquido: 0, comissao: 0, taxas: 0, dias: 0 };
+      const a = m.get(d.shopId) || { loja: d.loja, pedidos: 0, cancelados: 0, valorItens: 0, liquido: 0, comissao: 0, taxas: 0,
+        ofertas: 0, offline: 0, outros: 0, dias: 0 };
       a.pedidos += d.pedidos;
       a.cancelados += d.cancelados;
       a.valorItens += Number(d.valorItens);
       a.liquido += Number(d.liquido);
       a.comissao += Number(d.comissao);
       a.taxas += Number(d.taxaPagamento) + Number(d.taxaEntrega);
+      a.ofertas += Number(d.descontoLoja) + Number(d.subsidio99);
+      a.offline += Number(d.valeRefeicao) + Number(d.dinheiro);
+      a.outros += Number(d.outrosLancamentos);
       a.dias += 1;
       m.set(d.shopId, a);
     }
@@ -156,7 +160,8 @@ export default function Food99() {
           </button>
         </div>
         <div style={{ fontSize: 12, color: cor.textoSuave }}>
-          Valores da 99 (Get Bill Data). A 99 libera com até 2 dias de atraso. Ainda em conferência contra o Portal da 99 na loja teste.
+          Valores da 99 (Get Bill Data), por data do pedido; a 99 libera com até 2 dias de atraso. Conferido com o
+          Portal da 99 (Placid, novembro). Custo = 1 − (repasse + recebido direto pela loja) ÷ valor dos itens.
         </div>
         {erro && <div style={{ color: cor.ruim, fontSize: 13 }}>{erro}</div>}
         {porLoja.length === 0 ? (
@@ -170,9 +175,12 @@ export default function Food99() {
                   <th style={{ padding: 6 }}>Pedidos</th>
                   <th style={{ padding: 6 }}>Cancelados</th>
                   <th style={{ padding: 6 }}>Valor dos itens</th>
+                  <th style={{ padding: 6 }}>Ofertas da loja</th>
                   <th style={{ padding: 6 }}>Comissão</th>
                   <th style={{ padding: 6 }}>Taxas</th>
-                  <th style={{ padding: 6 }}>Líquido</th>
+                  <th style={{ padding: 6 }}>Outros</th>
+                  <th style={{ padding: 6 }}>Repasse da 99</th>
+                  <th style={{ padding: 6 }}>Recebido direto</th>
                   <th style={{ padding: 6 }}>Custo 99</th>
                 </tr>
               </thead>
@@ -183,10 +191,13 @@ export default function Food99() {
                     <td style={{ padding: 6 }}>{inteiro(l.pedidos)}</td>
                     <td style={{ padding: 6 }}>{inteiro(l.cancelados)}</td>
                     <td style={{ padding: 6 }}>{reais(l.valorItens)}</td>
+                    <td style={{ padding: 6 }}>{reais(l.ofertas)}</td>
                     <td style={{ padding: 6 }}>{reais(l.comissao)}</td>
                     <td style={{ padding: 6 }}>{reais(l.taxas)}</td>
+                    <td style={{ padding: 6 }}>{reais(l.outros)}</td>
                     <td style={{ padding: 6 }}>{reais(l.liquido)}</td>
-                    <td style={{ padding: 6 }}>{l.valorItens > 0 ? percentual(1 - l.liquido / l.valorItens) : "—"}</td>
+                    <td style={{ padding: 6 }}>{reais(l.offline)}</td>
+                    <td style={{ padding: 6 }}>{l.valorItens > 0 ? percentual(1 - (l.liquido + l.offline) / l.valorItens) : "—"}</td>
                   </tr>
                 ))}
               </tbody>
