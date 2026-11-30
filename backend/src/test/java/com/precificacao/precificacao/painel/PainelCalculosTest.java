@@ -238,4 +238,32 @@ class PainelCalculosTest {
         assertThat(PainelService.Portal.de(null, bi(null, "100", null, null, null)).taxa()).isNull();
         assertThat(PainelService.Portal.de(null, null).repasse()).isNull();
     }
+
+    @Test
+    void numerosDa99PelaApiESomaComIfood() {
+        LocalDate d = LocalDate.parse("2026-11-02");
+        PainelService.Metricas n99 = PainelService.de99(List.of(
+                new Fonte99.Dia99("m1", d, 10, 1, new BigDecimal("400.00"), new BigDecimal("280.00"), new BigDecimal("20.00")),
+                new Fonte99.Dia99("m1", d.plusDays(1), 5, 0, new BigDecimal("100.00"), new BigDecimal("70.00"), BigDecimal.ZERO)));
+        assertThat(n99.pedidos()).isEqualTo(15);
+        assertThat(n99.faturamento()).isEqualByComparingTo("500.00");
+        assertThat(n99.repasse()).isEqualByComparingTo("370.00");
+        assertThat(n99.custoPlataforma()).isNotNull();
+
+        PainelService.Metricas soma = PainelService.somarPlataformas(null, n99);
+        assertThat(soma).isSameAs(n99);
+
+        PainelService.Periodo s = PainelService.semana(d);
+        java.util.Map<PainelService.Periodo, java.util.Map<String, PainelService.Metricas[]>> porPlat = new java.util.LinkedHashMap<>();
+        porPlat.put(s, new java.util.LinkedHashMap<>(java.util.Map.of(
+                "m1", new PainelService.Metricas[]{n99, n99},
+                "99:x", new PainelService.Metricas[]{null, n99},
+                "m2", new PainelService.Metricas[]{n99, null})));
+        assertThat(PainelService.escolher(porPlat, PainelService.FOOD99).get(s)).containsOnlyKeys("m1", "99:x");
+        assertThat(PainelService.escolher(porPlat, PainelService.IFOOD).get(s)).containsOnlyKeys("m1", "m2");
+        assertThat(PainelService.escolher(porPlat, PainelService.TODAS).get(s).get("m1").pedidos()).isEqualTo(30);
+        assertThat(PainelService.escolher(porPlat, PainelService.TODAS).get(s).get("m1").faturamento()).isEqualByComparingTo("1000.00");
+        assertThat(PainelService.plataformas(porPlat, "m1")).containsExactly(PainelService.IFOOD, PainelService.FOOD99);
+        assertThat(PainelService.plataformas(porPlat, "99:x")).containsExactly(PainelService.FOOD99);
+    }
 }

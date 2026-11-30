@@ -24,10 +24,38 @@ public class Food99Controller {
 
     private final Food99Service service;
     private final Food99Scheduler agenda;
+    private final com.precificacao.precificacao.food99.Food99Vinculos vinculos;
 
-    public Food99Controller(Food99Service service, Food99Scheduler agenda) {
+    public Food99Controller(Food99Service service, Food99Scheduler agenda,
+                            com.precificacao.precificacao.food99.Food99Vinculos vinculos) {
         this.service = service;
         this.agenda = agenda;
+        this.vinculos = vinculos;
+    }
+
+    /** Loja da 99 -> loja do painel (para o boletim somar iFood e 99). */
+    @GetMapping("/vinculos")
+    public Map<String, Object> vinculos() {
+        return Map.of("vinculos", vinculos.listar(), "opcoes", vinculos.opcoes());
+    }
+
+    public record VinculoReq(String chave) {
+    }
+
+    @org.springframework.web.bind.annotation.PutMapping("/vinculos/{shopId}")
+    public Map<String, Object> vincular(@org.springframework.web.bind.annotation.PathVariable String shopId,
+                                        @org.springframework.web.bind.annotation.RequestBody VinculoReq req) {
+        try {
+            vinculos.definir(shopId, req.chave());
+        } catch (IllegalArgumentException e) {
+            throw AcessoException.invalido(e.getMessage());
+        }
+        return Map.of("ok", true);
+    }
+
+    @PostMapping("/vinculos/automatico")
+    public Map<String, Object> vincularAutomatico() {
+        return Map.of("vinculadas", vinculos.autoVincular());
     }
 
     @GetMapping("/situacao")

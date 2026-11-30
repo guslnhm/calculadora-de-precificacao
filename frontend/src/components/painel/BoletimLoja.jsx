@@ -2,7 +2,8 @@ import { useState } from "react";
 import { painelApi } from "../../services/api";
 import { dataHora } from "../monitor/ui";
 import { Cartao, Selo } from "./Carteira";
-import { COR_MARCA, botao, caixa, campo, cor, dataCurta, inteiro, minutos, percentual, reais, reaisCurto, rotuloPeriodo, variacao } from "./fmt";
+import { COR_MARCA, botao, caixa, campo, cor, corPlataforma, dataCurta, inteiro, minutos, nomePlataforma, percentual, reais, reaisCurto,
+  rotuloPeriodo, seloPlataforma, variacao } from "./fmt";
 import { GraficoBarras, GraficoLinha, MapaCalor } from "./Graficos";
 
 const META_CONVERSAO = 0.15;
@@ -45,7 +46,8 @@ function calcularRepasse({ valorBruto, valorLiquido, recebidoViaLoja, repassadoP
 
 /** Lançamento dos valores do Portal no período: conversão, bruto, líquido, recebido via loja e repassado. */
 function Lancamento({ dados, onSalvo }) {
-  const a = dados.atual || {};
+  // os valores do Portal são do iFood: com iFood + 99 somados, o formulário mostra só a parte do iFood
+  const a = dados.porPlataforma?.IFOOD || (dados.filtro === "TODAS" ? {} : dados.atual) || {};
   const [conv, setConv] = useState(a.conversao != null ? paraTexto(a.conversao * 100) : "");
   const [valores, setValores] = useState(() =>
     Object.fromEntries(CAMPOS_PORTAL.map((c) => [c.id, paraTexto(a[c.id])])));
@@ -105,6 +107,41 @@ function Lancamento({ dados, onSalvo }) {
   );
 }
 
+/** iFood × 99 no período: faturamento, pedidos, ticket e custo de cada plataforma e a fatia de cada uma. */
+function PorPlataforma({ porPlataforma }) {
+  const lista = Object.entries(porPlataforma || {});
+  const total = lista.reduce((s, [, m]) => s + (Number(m.faturamento) || 0), 0);
+  return (
+    <div style={{ display: "grid", gap: 12 }}>
+      <div style={{ display: "flex", height: 10, borderRadius: 5, overflow: "hidden", gap: 2, background: cor.grade }}>
+        {lista.map(([p, m]) => (
+          <div key={p} title={`${nomePlataforma(p)}: ${reais(m.faturamento)}`}
+               style={{ width: `${total ? ((Number(m.faturamento) || 0) / total) * 100 : 0}%`, background: corPlataforma(p) }} />
+        ))}
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(260px, 100%), 1fr))", gap: 12 }}>
+        {lista.map(([p, m]) => (
+          <div key={p} style={{ border: `1px solid ${cor.borda}`, borderLeft: `4px solid ${corPlataforma(p)}`, borderRadius: 10, padding: "10px 14px", display: "grid", gap: 6 }}>
+            <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
+              <b>{nomePlataforma(p)}</b>
+              <Selo fonte={m.fonte} />
+              <span style={{ marginLeft: "auto", fontSize: 12, color: cor.textoSuave }}>
+                {total ? percentual((Number(m.faturamento) || 0) / total) : "—"} do faturamento
+              </span>
+            </div>
+            <div style={{ display: "flex", gap: 16, flexWrap: "wrap", fontSize: 13 }}>
+              <span>Faturamento <b>{reais(m.faturamento, true)}</b></span>
+              <span>Pedidos <b>{inteiro(m.pedidos)}</b></span>
+              <span>Ticket <b>{reais(m.ticket)}</b></span>
+              <span>Custo <b>{percentual(m.custoPlataforma)}</b></span>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function BoletimLoja({ dados, onAtualizar, somenteLeitura = false }) {
   if (!dados) return null;
   const a = dados.atual || {};
@@ -116,13 +153,28 @@ export default function BoletimLoja({ dados, onAtualizar, somenteLeitura = false
     .map((s, i) => (s.alteracaoCardapio ? { indice: i, rotulo: "Alteração de cardápio" } : null))
     .filter(Boolean);
   const conversaoBoa = a.conversao != null && a.conversao >= META_CONVERSAO;
+  const filtro = dados.filtro || "TODAS";
+  const plats = dados.plataformas || [];
+  const duas = plats.length > 1;
+  const so99 = filtro === "99FOOD" || (plats.length === 1 && plats[0] === "99FOOD");
+  // conversão, novos clientes, tempo de entrega e perdas vêm só do iFood
+  const notaIfood = filtro === "TODAS" && duas ? "só iFood" : so99 ? "a 99 não informa" : undefined;
+  const juntar = (...n) => n.filter(Boolean).join(" · ") || undefined;
+  const mostrarSplit = filtro === "TODAS" && duas;
+  const seriesFat = mostrarSplit
+    ? [{ nome: "Total", cor: cor.total, valores: val("faturamento") },
+       { nome: "iFood", cor: cor.ifood, valores: serie.map((s) => s.faturamentoIfood ?? null) },
+       { nome: "99", cor: cor.n99, valores: serie.map((s) => s.faturamento99 ?? null) }]
+    : [{ nome: "Faturamento", cor: cor.serie1, valores: val("faturamento") },
+       { nome: "Repasse", cor: cor.serie2, valores: val("repasse") }];
   const rec = dados.recordes || {};
 
   return (
     <div style={{ display: "grid", gap: 16, minWidth: 0, gridTemplateColumns: "minmax(0, 1fr)" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
         <h2 style={{ margin: 0, fontSize: 22 }}>{dados.nome}</h2>
-        {dados.plataforma !== "IFOOD" && <span style={{ color: cor.amarelo, fontSize: 12 }}>{dados.plataforma}</span>}
+        {plats.map((p) => <span key={p} style={seloPlataforma(p)}>{nomePlataforma(p)}</span>)}
+        {filtro !== "TODAS" && <span style={{ fontSize: 12, color: cor.textoSuave }}>mostrando só {nomePlataforma(filtro)}</span>}
         <Selo fonte={a.fonte} />
         <span style={{ color: cor.textoSuave, fontSize: 13 }}>Período: {rotuloPeriodo(dados.periodo)}</span>
       </div>
@@ -135,25 +187,32 @@ export default function BoletimLoja({ dados, onAtualizar, somenteLeitura = false
           titulo="Conversão"
           valor={percentual(a.conversao)}
           delta={variacao(v.conversao, { pontos: true })}
-          nota={a.conversao == null ? (somenteLeitura ? "ainda não lançada" : "lance abaixo") : conversaoBoa ? "✓ boa (meta 15%)" : "✕ abaixo da meta de 15%"}
+          nota={so99 ? notaIfood : juntar(a.conversao == null ? (somenteLeitura ? "ainda não lançada" : "lance abaixo") : conversaoBoa ? "✓ boa (meta 15%)" : "✕ abaixo da meta de 15%", notaIfood)}
           destaque={a.conversao == null ? undefined : conversaoBoa ? "#9FD3B5" : "#F2B79B"}
         />
         <Cartao titulo="Cancelamentos" valor={inteiro(a.cancelamentos)} delta={variacao(v.cancelamentos, { inverso: true })} nota={percentual(a.taxaCancelamento)} />
-        <Cartao titulo="Novos clientes" valor={inteiro(a.novosClientes)} delta={variacao(v.novosClientes)} />
+        <Cartao titulo="Novos clientes" valor={inteiro(a.novosClientes)} delta={variacao(v.novosClientes)} nota={notaIfood} />
         <Cartao titulo="Repasse" valor={reaisCurto(a.repasse)} delta={variacao(v.repasse)}
-                nota={a.repasse == null ? (somenteLeitura ? "ainda não lançado" : "lance abaixo") : "líquido + recebido via loja"} />
+                nota={a.repasse == null ? (so99 ? undefined : duas && filtro === "TODAS" ? "falta o repasse do iFood" : somenteLeitura ? "ainda não lançado" : "lance abaixo") : "líquido + recebido via loja"} />
         <Cartao titulo="Taxa de repasse" valor={percentual(a.taxaRepasse)} delta={variacao(v.taxaRepasse, { pontos: true })}
                 nota={a.taxaRepasse == null ? (a.repasse == null ? "lance o bruto e o líquido" : "falta o valor bruto") : "repasse ÷ bruto"} />
         <Cartao titulo="Custo da plataforma" valor={percentual(a.custoPlataforma)}
                 delta={variacao(v.custoPlataforma, { pontos: true, inverso: true })}
                 nota={a.custoPlataforma == null ? undefined : "1 − taxa de repasse"} />
-        <Cartao titulo="Tempo de entrega" valor={a.tempoEntrega != null ? `${Math.round(a.tempoEntrega)} min` : "—"} />
-        <Cartao titulo="Perda estimada" valor={reaisCurto(a.perdaEstimada)} nota={a.minutosFechada ? `${minutos(a.minutosFechada)} fechada` : "sem fechamentos"}
+        <Cartao titulo="Tempo de entrega" valor={a.tempoEntrega != null ? `${Math.round(a.tempoEntrega)} min` : "—"} nota={notaIfood} />
+        <Cartao titulo="Perda estimada" valor={reaisCurto(a.perdaEstimada)}
+                nota={so99 ? notaIfood : juntar(a.minutosFechada ? `${minutos(a.minutosFechada)} fechada` : "sem fechamentos", notaIfood)}
                 destaque={Number(a.perdaEstimada) > 0 ? "#F2B79B" : undefined} />
       </div>
 
-      {!somenteLeitura && (
-        <Bloco titulo="Valores do Portal no período" subtitulo="do Portal do Parceiro (Financeiro) — ficam salvos para este período">
+      {mostrarSplit && (
+        <Bloco titulo="iFood × 99" subtitulo={rotuloPeriodo(dados.periodo)}>
+          <PorPlataforma porPlataforma={dados.porPlataforma} />
+        </Bloco>
+      )}
+
+      {!somenteLeitura && !so99 && (
+        <Bloco titulo="Valores do Portal no período (iFood)" subtitulo="do Portal do Parceiro (Financeiro) — ficam salvos para este período">
           <Lancamento key={`${dados.chave}-${dados.periodo.inicio}`} dados={dados} onSalvo={onAtualizar} />
         </Bloco>
       )}
@@ -162,8 +221,7 @@ export default function BoletimLoja({ dados, onAtualizar, somenteLeitura = false
         <Bloco titulo="Faturamento" subtitulo={`últimos ${serie.length} períodos`}
                direita={<span style={{ fontSize: 12, color: cor.textoSuave }}>média {reaisCurto(rec.mediaFaturamento)} · recorde {reaisCurto(rec.recordeFaturamento)}</span>}>
           <GraficoLinha rotulos={rotulos} formato={(n, eixo) => (eixo ? reaisCurto(n) : reais(n, true))}
-                        series={[{ nome: "Faturamento", cor: cor.serie1, valores: val("faturamento") },
-                                 { nome: "Repasse", cor: cor.serie2, valores: val("repasse") }]}
+                        series={seriesFat}
                         marcas={marcasCardapio}
                         extras={(i) => {
                           const t = serie[i]?.metricas?.taxaRepasse;
@@ -193,17 +251,19 @@ export default function BoletimLoja({ dados, onAtualizar, somenteLeitura = false
       {dados.dias?.length > 0 && (
         <Bloco titulo="Faturamento por dia" subtitulo={rotuloPeriodo(dados.periodo)}>
           <GraficoBarras formato={(n, eixo) => (eixo ? reaisCurto(n) : reais(n))}
-                         itens={dados.dias.map((d) => ({ rotulo: dataCurta(d.dia), valor: d.faturamento, dica: `${dataCurta(d.dia)} · ${d.pedidos} pedidos` }))} />
+                         partes={mostrarSplit ? [{ nome: "iFood", cor: cor.ifood }, { nome: "99", cor: cor.n99 }] : undefined}
+                         itens={dados.dias.map((d) => ({ rotulo: dataCurta(d.dia), valor: d.faturamento, dica: `${dataCurta(d.dia)} · ${d.pedidos} pedidos`,
+                           partes: [{ nome: "iFood", cor: cor.ifood, valor: d.faturamentoIfood }, { nome: "99", cor: cor.n99, valor: d.faturamento99 }] }))} />
         </Bloco>
       )}
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(380px, 100%), 1fr))", gap: 16 }}>
         {dados.curva?.length > 0 && (
-          <Bloco titulo="Quando a loja vende" subtitulo="venda média por dia e hora (últimas semanas) — base do cálculo de perdas">
+          <Bloco titulo="Quando a loja vende" subtitulo="venda média no iFood por dia e hora (últimas semanas) — base do cálculo de perdas">
             <MapaCalor dados={dados.curva} formato={(n) => reais(n, true)} />
           </Bloco>
         )}
-        <Bloco titulo="Fechamentos no período" subtitulo="loja fechada ou pausada (monitor) × venda média daquela hora">
+        <Bloco titulo="Fechamentos no período" subtitulo="loja fechada ou pausada no iFood (monitor) × venda média daquela hora">
           {(dados.incidentes || []).length === 0 && <div style={{ color: cor.textoSuave, fontSize: 13 }}>Nenhum fechamento registrado.</div>}
           {(dados.incidentes || []).map((i, k) => (
             <div key={k} style={{ display: "flex", gap: 10, fontSize: 13, padding: "6px 0", borderTop: `1px solid ${cor.grade}` }}>
