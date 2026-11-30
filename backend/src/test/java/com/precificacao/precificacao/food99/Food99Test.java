@@ -29,6 +29,7 @@ public class Food99Test {
     final List<String> chamadas = new ArrayList<>();
     int tokensEmitidos;
     boolean autorizadasFalha;
+    final List<String> datasPedidas = new ArrayList<>();
     Relogio relogio;
     Food99Service service;
 
@@ -82,7 +83,9 @@ public class Food99Test {
                     yield ler("{\"errno\":10102,\"errmsg\":\"token expired\"}"); // força refazer o token
                 }
                 int pagina = (Integer) corpo.get("page_no");
-                if (!corpo.get("start_date").equals("20261123")) {
+                datasPedidas.add((String) corpo.get("start_date"));
+                String ini = (String) corpo.get("start_date"), fim = (String) corpo.get("end_date");
+                if (ini.compareTo("20261125") > 0 || fim.compareTo("20261125") < 0) {   // só 25/11 tem lançamentos
                     yield ler("{\"errno\":0,\"data\":{\"data\":[],\"total_page\":1}}");
                 }
                 // 25/11 12:00 (SP): pedido A (vale), pedido B (cancelado depois) e uma despesa de anúncio
@@ -139,6 +142,9 @@ public class Food99Test {
         assertThat(r.erros()).isEmpty();
         assertThat(r.lojas()).isEqualTo(1);
         assertThat(r.lancamentos()).isEqualTo(4);
+        // loja nova: 1ª coleta busca 90 dias (27/08 a 25/11), em blocos de 7 dias
+        assertThat(datasPedidas.get(0)).isEqualTo("20260828");
+        assertThat(datasPedidas).contains("20261120");
         assertThat(tokensEmitidos).isEqualTo(2); // o 1º foi recusado e refeito
         assertThat(chamadas).noneMatch(c -> c.contains("Sem vínculo"));
 
@@ -159,8 +165,10 @@ public class Food99Test {
         // 38,00 (A) + 25,80 (B) - 25,80 (estorno de B) - 10,00 (anúncio)
         assertThat(d.liquido()).isEqualByComparingTo("28.00");
 
-        // coletar de novo não duplica
+        // coletar de novo não duplica, e a loja já coletada só relê os últimos dias (23/11 a 25/11)
+        datasPedidas.clear();
         service.coletarRecentes();
+        assertThat(datasPedidas).containsExactly("20261123", "20261123");
         assertThat(service.dias(LocalDate.parse("2026-11-25"), LocalDate.parse("2026-11-25")).get(0).liquido())
                 .isEqualByComparingTo("28.00");
         assertThat((List<?>) service.situacao().get("lojas")).hasSize(2);
