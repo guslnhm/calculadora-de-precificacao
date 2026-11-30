@@ -61,27 +61,48 @@ public class Food99Client {
 
     // ------------------------------------------------------------------ chamadas
 
+    /**
+     * Lojas que autorizaram o app (v3 getAuthorizedShops: nome, app_shop_id e bound_flag). Se essa der erro, usa a
+     * lista de vinculadas (v1 shop/list), que na prática vem em "shop_list" e sem nome; todas ali estão vinculadas.
+     */
     public List<Loja> lojas() {
+        try {
+            return paginar(AUTORIZADAS, 15, s -> new Loja(s.path("shop_id").asText(), texto(s, "app_shop_id"),
+                    texto(s, "shop_name"), s.path("bound_flag").asInt(0) == 1));
+        } catch (Food99Exception e) {
+            return paginar(LOJAS, 100, s -> new Loja(s.path("shop_id").asText(), texto(s, "app_shop_id"),
+                    texto(s, "shop_name"), !s.has("bound_flag") || s.path("bound_flag").asInt(0) == 1));
+        }
+    }
+
+    private List<Loja> paginar(String caminho, int tamanho, java.util.function.Function<JsonNode, Loja> ler) {
         List<Loja> out = new ArrayList<>();
         int pagina = 1;
-        int total;
+        int paginas;
         do {
             Map<String, Object> p = new LinkedHashMap<>();
             p.put("app_id", appId());
             p.put("page_no", pagina);
-            p.put("page_size", 100);
+            p.put("page_size", tamanho);
             p.put("timestamp", clock.instant().getEpochSecond());
             p.put("sign", assinar(p, props.appSecret()));
-            JsonNode d = dados(api.post(LOJAS, p, null), LOJAS);
-            for (JsonNode s : d.path("shops")) {
-                String app = s.path("app_shop_id").asText("");
-                out.add(new Loja(s.path("shop_id").asText(), app.isBlank() ? null : app, s.path("shop_name").asText(null),
-                        s.path("bound_flag").asInt(0) == 1));
+            JsonNode d = dados(api.post(caminho, p, null), caminho);
+            JsonNode lista = d.has("shops") ? d.path("shops") : d.path("shop_list");
+            lista.forEach(s -> out.add(ler.apply(s)));
+            if (d.has("total_page")) {
+                paginas = d.path("total_page").asInt(1);
+            } else {
+                int total = d.path("total").asInt(d.path("total_cnt").asInt(lista.size()));
+                paginas = Math.max(1, (total + tamanho - 1) / tamanho);
             }
-            total = d.path("total_page").asInt(1);
             pagina++;
-        } while (pagina <= total);
+        } while (pagina <= paginas && pagina <= 50);
         return out;
+    }
+
+    private static String texto(JsonNode s, String campo) {
+        String v = s.path(campo).asText("");
+        return v.isBlank() ? null : v;
     }
 
     /**

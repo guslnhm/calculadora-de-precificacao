@@ -28,6 +28,7 @@ public class Food99Test {
     /** Chamadas recebidas pela 99 falsa. */
     final List<String> chamadas = new ArrayList<>();
     int tokensEmitidos;
+    boolean autorizadasFalha;
     Relogio relogio;
     Food99Service service;
 
@@ -57,12 +58,23 @@ public class Food99Test {
                 tokensEmitidos++;
                 yield ler("{\"accessToken\":\"tok" + tokensEmitidos + "\",\"expiresIn\":21600}");
             }
-            case Food99Client.LOJAS -> {
+            case Food99Client.AUTORIZADAS -> {
                 assertThat(corpo.get("sign")).isEqualTo(Food99Client.assinar(corpo, "segredo"));
+                if (autorizadasFalha) {
+                    yield ler("{\"errno\":10006,\"errmsg\":\"Permission denied\"}");
+                }
+                // formato real da 99 (30/11): shops, total_page, total_cnt
                 yield ler("""
-                        {"errno":0,"errmsg":"ok","data":{"page_no":1,"total_page":1,"shops":[
+                        {"errno":0,"errmsg":"ok","data":{"page_no":1,"page_size":15,"total_page":1,"total_cnt":2,"shops":[
                           {"shop_id":5764608924570091908,"app_shop_id":"loja-1","shop_name":"Burger 99","bound_flag":1},
                           {"shop_id":5764608924570091999,"shop_name":"Sem vínculo","bound_flag":0}]}}""");
+            }
+            case Food99Client.LOJAS -> {
+                assertThat(corpo.get("sign")).isEqualTo(Food99Client.assinar(corpo, "segredo"));
+                // formato real da 99 (30/11): shop_list e total, sem nome nem bound_flag
+                yield ler("""
+                        {"errno":0,"errmsg":"ok","data":{"page_no":1,"page_size":100,"total":1,"shop_list":[
+                          {"app_id":1,"shop_id":5764608924570091908,"app_shop_id":"loja-1","city_id":1}]}}""");
             }
             case Food99Client.EXTRATO -> {
                 assertThat(corpo).containsEntry("acceptor_code", "loja-1");
@@ -154,6 +166,16 @@ public class Food99Test {
         assertThat((List<?>) service.situacao().get("lojas")).hasSize(2);
         @SuppressWarnings("unchecked") Map<String, Object> ult = (Map<String, Object>) service.situacao().get("ultimaColeta");
         assertThat(ult).containsEntry("lojas", 1).containsEntry("erros", List.of());
+    }
+
+    @Test
+    void semAListaDeAutorizadasUsaAListaDeVinculadas() {
+        autorizadasFalha = true;
+        Food99Service.Resultado r = service.coletarRecentes();
+        assertThat(r.erros()).isEmpty();
+        assertThat(r.lojas()).isEqualTo(1);
+        assertThat(service.dias(LocalDate.parse("2026-11-25"), LocalDate.parse("2026-11-25")).get(0).liquido())
+                .isEqualByComparingTo("28.00");
     }
 
     @Test
