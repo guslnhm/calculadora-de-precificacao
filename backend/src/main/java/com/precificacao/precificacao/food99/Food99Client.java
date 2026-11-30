@@ -32,6 +32,7 @@ public class Food99Client {
 
     static final String TOKEN = "/v3/auth/authtoken/signIn";
     static final String LOJAS = "/v1/shop/shop/list";
+    static final String AUTORIZADAS = "/v3/auth/authorization/getAuthorizedShops";
     static final String LINK_AUTORIZACAO = "/v1/auth/authorizationpage/getUrl";
     static final String EXTRATO = "/v3/finance/finance/getShopBillDetail";
     static final DateTimeFormatter DATA = DateTimeFormatter.BASIC_ISO_DATE;
@@ -80,6 +81,30 @@ public class Food99Client {
             total = d.path("total_page").asInt(1);
             pagina++;
         } while (pagina <= total);
+        return out;
+    }
+
+    /**
+     * Diagnóstico: respostas cruas da 99 para a lista de lojas vinculadas (v1) e autorizadas (v3), sem os telefones
+     * das lojas. Só para a equipe conferir o formato quando a coleta não acha as lojas.
+     */
+    public Map<String, Object> diagnostico() {
+        Map<String, Object> out = new LinkedHashMap<>();
+        for (String caminho : List.of(LOJAS, AUTORIZADAS)) {
+            Map<String, Object> p = new LinkedHashMap<>();
+            p.put("app_id", appId());
+            p.put("page_no", 1);
+            p.put("page_size", caminho.equals(LOJAS) ? 100 : 15);
+            p.put("timestamp", clock.instant().getEpochSecond());
+            p.put("sign", assinar(p, props.appSecret()));
+            try {
+                JsonNode r = api.post(caminho, p, null).deepCopy();
+                r.findParents("shop_phone").forEach(n -> ((com.fasterxml.jackson.databind.node.ObjectNode) n).remove("shop_phone"));
+                out.put(caminho, r);
+            } catch (RuntimeException e) {
+                out.put(caminho, "erro: " + e.getMessage());
+            }
+        }
         return out;
     }
 

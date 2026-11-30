@@ -16,6 +16,7 @@ export default function Food99() {
   const [sit, setSit] = useState(null);
   const [dias, setDias] = useState([]);
   const [link, setLink] = useState("");
+  const [diag, setDiag] = useState(null);
   const [msg, setMsg] = useState("");
   const [erro, setErro] = useState("");
   const hoje = new Date();
@@ -122,6 +123,16 @@ export default function Food99() {
               <div key={e} style={{ color: cor.ruim, wordBreak: "break-word" }}>{e}</div>
             ))}
           </div>
+        )}
+        <div>
+          <button style={{ ...botao, background: cor.campo, border: `1px solid ${cor.bordaCampo}` }}
+                  onClick={() => food99Api.diagnostico().then(setDiag).catch((e) => setErro(e.message))}>
+            Diagnóstico (resposta da 99)
+          </button>
+        </div>
+        {diag && (
+          <pre style={{ fontSize: 11, whiteSpace: "pre-wrap", wordBreak: "break-all", background: cor.campo, padding: 10,
+                        borderRadius: 8, maxHeight: 400, overflow: "auto" }}>{JSON.stringify(diag, null, 2)}</pre>
         )}
         {(sit?.lojas || []).length === 0 && <div style={{ fontSize: 13, color: cor.textoSuave }}>Nenhuma loja ainda. Rode uma coleta depois que a loja autorizar.</div>}
         {(sit?.lojas || []).map((l) => (

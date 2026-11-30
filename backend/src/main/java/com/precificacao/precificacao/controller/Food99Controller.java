@@ -35,6 +35,13 @@ public class Food99Controller {
         return service.situacao();
     }
 
+    /** Respostas cruas da 99 para as listas de lojas (só equipe), para depurar a coleta. */
+    @GetMapping("/diagnostico")
+    public Map<String, Object> diagnostico() {
+        exigirConfigurado();
+        return service.diagnostico();
+    }
+
     /** Link (vale 7 dias) para o super-admin da loja na 99 autorizar o nosso app. */
     @PostMapping("/link-autorizacao")
     public Map<String, Object> link() {

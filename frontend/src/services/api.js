@@ -589,6 +589,7 @@ export const baseApi = {
 export const food99Api = {
   situacao: () => requisicao("GET", "/painel/99food/situacao"),
   link: () => requisicao("POST", "/painel/99food/link-autorizacao"),
+  diagnostico: () => requisicao("GET", "/painel/99food/diagnostico"),
   coletar: (de, ate) => requisicao("POST", `/painel/99food/coletar${query({ de, ate })}`),
   dias: (de, ate) => requisicao("GET", `/painel/99food/dias${query({ de, ate })}`),
 };
