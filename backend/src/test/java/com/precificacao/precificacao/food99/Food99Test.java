@@ -152,7 +152,8 @@ public class Food99Test {
         assertThat(service.dias(LocalDate.parse("2026-11-25"), LocalDate.parse("2026-11-25")).get(0).liquido())
                 .isEqualByComparingTo("28.00");
         assertThat((List<?>) service.situacao().get("lojas")).hasSize(2);
-        assertThat((Map<?, ?>) service.situacao().get("ultimaColeta")).containsEntry("lojas", 1).containsEntry("erros", List.of());
+        @SuppressWarnings("unchecked") Map<String, Object> ult = (Map<String, Object>) service.situacao().get("ultimaColeta");
+        assertThat(ult).containsEntry("lojas", 1).containsEntry("erros", List.of());
     }
 
     @Test
