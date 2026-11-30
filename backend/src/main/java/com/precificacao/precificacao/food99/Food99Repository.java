@@ -33,9 +33,17 @@ public class Food99Repository {
         for (Food99Client.Loja l : lojas) {
             jdbc.update("""
                     INSERT INTO food99_loja (shop_id, app_shop_id, nome, vinculada, atualizado_em) VALUES (?, ?, ?, ?, ?)
-                    ON CONFLICT (shop_id) DO UPDATE SET app_shop_id = EXCLUDED.app_shop_id, nome = EXCLUDED.nome,
+                    ON CONFLICT (shop_id) DO UPDATE SET app_shop_id = COALESCE(EXCLUDED.app_shop_id, food99_loja.app_shop_id),
+                        nome = COALESCE(EXCLUDED.nome, food99_loja.nome),
                         vinculada = EXCLUDED.vinculada, atualizado_em = EXCLUDED.atualizado_em""",
                     l.shopId(), l.appShopId(), l.nome(), l.vinculada(), agora);
+        }
+    }
+
+    /** Nome da loja tirado do extrato (shopName), para quem ficou sem nome nas listas. */
+    public void nomeSeFaltar(String shopId, String nome) {
+        if (nome != null && !nome.isBlank()) {
+            jdbc.update("UPDATE food99_loja SET nome = ? WHERE shop_id = ? AND (nome IS NULL OR nome = '')", nome, shopId);
         }
     }
 
