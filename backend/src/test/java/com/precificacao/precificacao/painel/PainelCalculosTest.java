@@ -266,4 +266,21 @@ class PainelCalculosTest {
         assertThat(PainelService.plataformas(porPlat, "m1")).containsExactly(PainelService.IFOOD, PainelService.FOOD99);
         assertThat(PainelService.plataformas(porPlat, "99:x")).containsExactly(PainelService.FOOD99);
     }
+
+    @Test
+    void somaIfoodE99SemCancelamentosNasDuas() {
+        assertThat(PainelService.soma((Integer) null, (Integer) null)).isNull();
+        assertThat(PainelService.soma(2, (Integer) null)).isEqualTo(2);
+        assertThat(PainelService.soma((Integer) null, 3)).isEqualTo(3);
+        PainelService.Metricas ifood = new PainelService.Metricas("BI", 256, new BigDecimal("12281.50"), null, null, null,
+                197, null, new BigDecimal("7797.68"), null, null, 0L, BigDecimal.ZERO, false, false,
+                new BigDecimal("12425.30"), new BigDecimal("7797.68"), BigDecimal.ZERO, BigDecimal.ZERO, null, null);
+        PainelService.Metricas n99 = new PainelService.Metricas("BI", 393, new BigDecimal("25583.20"), null, null, null,
+                363, null, new BigDecimal("13671.86"), null, null, null, null, false, false,
+                new BigDecimal("25583.20"), new BigDecimal("13671.86"), BigDecimal.ZERO, BigDecimal.ZERO, null, null);
+        PainelService.Metricas t = PainelService.somarPlataformas(ifood, n99);
+        assertThat(t.pedidos()).isEqualTo(649);
+        assertThat(t.cancelamentos()).isNull();
+        assertThat(t.taxaCancelamento()).isNull();
+    }
 }
