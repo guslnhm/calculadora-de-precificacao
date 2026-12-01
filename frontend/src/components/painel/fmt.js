@@ -97,6 +97,7 @@ export const FONTES = {
   BI: { rotulo: "BI antigo", dica: "Histórico importado do Power BI" },
   API99: { rotulo: "99 API", dica: "Financeiro da 99Food pela API (atraso de até 2 dias)" },
   TODAS: { rotulo: "iFood + 99", dica: "Soma das plataformas" },
+  GRUPO: { rotulo: "Lojas somadas", dica: "Soma das lojas escolhidas (fontes diferentes)" },
 };
 
 export const caixa = {

@@ -283,4 +283,39 @@ class PainelCalculosTest {
         assertThat(t.cancelamentos()).isNull();
         assertThat(t.taxaCancelamento()).isNull();
     }
+
+    private static PainelService.Metricas met(int ped, String fat, String conv, Integer novos, String repasse, String bruto,
+                                              String tempo) {
+        return new PainelService.Metricas("BI", ped, new BigDecimal(fat), null, 1, null, novos,
+                conv == null ? null : new BigDecimal(conv), repasse == null ? null : new BigDecimal(repasse),
+                tempo == null ? null : new BigDecimal(tempo), null, 0L, BigDecimal.ZERO, false, false,
+                bruto == null ? null : new BigDecimal(bruto), repasse == null ? null : new BigDecimal(repasse),
+                BigDecimal.ZERO, null, null, null);
+    }
+
+    @Test
+    void somaDeLojasRecalculaTicketRepasseECusto() {
+        PainelService.Metricas a = met(100, "6000", "0.20", 50, "3600", "6000", "40");
+        PainelService.Metricas b = met(300, "12000", "0.10", 30, "6000", "12000", "30");
+        PainelService.Metricas t = PainelService.somarLojas(java.util.Arrays.asList(a, null, b));
+        assertThat(t.pedidos()).isEqualTo(400);
+        assertThat(t.faturamento()).isEqualByComparingTo("18000");
+        assertThat(t.ticket()).isEqualByComparingTo("45.00");
+        assertThat(t.repasse()).isEqualByComparingTo("9600");
+        assertThat(t.taxaRepasse()).isEqualByComparingTo("0.5333");
+        assertThat(t.custoPlataforma()).isEqualByComparingTo("0.4667");
+        assertThat(t.novosClientes()).isEqualTo(80);
+        assertThat(t.cancelamentos()).isEqualTo(2);
+        // visitas: 100/0,20 = 500 e 300/0,10 = 3000 -> 400/3500
+        assertThat(t.conversao()).isEqualByComparingTo("0.1143");
+        // tempo ponderado pelos pedidos: (40*100 + 30*300)/400
+        assertThat(t.tempoEntrega()).isEqualByComparingTo("32.5");
+
+        PainelService.Metricas semRepasse = met(10, "500", null, null, null, null, null);
+        PainelService.Metricas t2 = PainelService.somarLojas(List.of(a, semRepasse));
+        assertThat(t2.repasse()).isNull();
+        assertThat(t2.custoPlataforma()).isNull();
+        assertThat(t2.conversao()).isNull();
+        assertThat(PainelService.chavesDoGrupo(" a, b,a ,,")).containsExactly("a", "b");
+    }
 }

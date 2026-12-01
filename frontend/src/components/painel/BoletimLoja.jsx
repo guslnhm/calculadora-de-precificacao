@@ -107,6 +107,48 @@ function Lancamento({ dados, onSalvo }) {
   );
 }
 
+/** Conversão e novos clientes da 99 no período (Portal 99Food). */
+function Lancamento99({ dados, onSalvo }) {
+  const m = dados.porPlataforma?.["99FOOD"] || {};
+  const [conv, setConv] = useState(m.conversao != null ? paraTexto(m.conversao * 100) : "");
+  const [novos, setNovos] = useState(m.novosClientes != null ? String(m.novosClientes) : "");
+  const [msg, setMsg] = useState("");
+
+  async function salvar() {
+    const c = lerNumero(conv);
+    const n = lerNumero(novos);
+    if (Number.isNaN(c) || Number.isNaN(n)) {
+      setMsg("Confira os números (use vírgula para os decimais).");
+      return;
+    }
+    setMsg("Salvando...");
+    try {
+      await painelApi.salvarManual99({
+        chave: dados.chave, periodoTipo: dados.periodo.tipo, inicio: dados.periodo.inicio,
+        conversao: c == null ? null : c / 100, novosClientes: n == null ? null : Math.round(n),
+      });
+      setMsg("Salvo");
+      onSalvo();
+    } catch (e) {
+      setMsg(e.message);
+    }
+  }
+
+  const rotulo = { display: "grid", gap: 4, fontSize: 12, color: cor.textoSuave };
+  return (
+    <div style={{ display: "flex", gap: 12, alignItems: "flex-end", flexWrap: "wrap" }}>
+      <label style={rotulo}>Conversão 99 (%)
+        <input value={conv} onChange={(e) => setConv(e.target.value)} style={{ ...campo, width: 80 }} placeholder="12,5" />
+      </label>
+      <label style={rotulo}>Novos clientes 99
+        <input value={novos} onChange={(e) => setNovos(e.target.value)} style={{ ...campo, width: 90 }} placeholder="0" />
+      </label>
+      <button onClick={salvar} style={botao}>Salvar</button>
+      {msg && <span style={{ fontSize: 12, color: cor.textoSuave }}>{msg}</span>}
+    </div>
+  );
+}
+
 /** iFood × 99 no período: faturamento, pedidos, ticket e custo de cada plataforma e a fatia de cada uma. */
 function PorPlataforma({ porPlataforma }) {
   const lista = Object.entries(porPlataforma || {});
@@ -134,6 +176,8 @@ function PorPlataforma({ porPlataforma }) {
               <span>Pedidos <b>{inteiro(m.pedidos)}</b></span>
               <span>Ticket <b>{reais(m.ticket)}</b></span>
               <span>Custo <b>{percentual(m.custoPlataforma)}</b></span>
+              {m.conversao != null && <span>Conversão <b>{percentual(m.conversao)}</b></span>}
+              {m.novosClientes != null && <span>Novos clientes <b>{inteiro(m.novosClientes)}</b></span>}
             </div>
           </div>
         ))}
@@ -157,8 +201,12 @@ export default function BoletimLoja({ dados, onAtualizar, somenteLeitura = false
   const plats = dados.plataformas || [];
   const duas = plats.length > 1;
   const so99 = filtro === "99FOOD" || (plats.length === 1 && plats[0] === "99FOOD");
+  const grupo = (dados.chave || "").includes(",");
+  const n99 = dados.porPlataforma?.["99FOOD"];
   // conversão, novos clientes, tempo de entrega e perdas vêm só do iFood
   const notaIfood = filtro === "TODAS" && duas ? "só iFood" : so99 ? "a 99 não informa" : undefined;
+  // conversão e novos clientes da 99 vêm do lançamento manual (Portal 99Food)
+  const nota99 = (tem) => (filtro === "TODAS" && duas ? (tem ? "iFood + 99" : "só iFood") : so99 ? (tem ? undefined : "lance abaixo") : undefined);
   const juntar = (...n) => n.filter(Boolean).join(" · ") || undefined;
   const mostrarSplit = filtro === "TODAS" && duas;
   const seriesFat = mostrarSplit
@@ -173,6 +221,7 @@ export default function BoletimLoja({ dados, onAtualizar, somenteLeitura = false
     <div style={{ display: "grid", gap: 16, minWidth: 0, gridTemplateColumns: "minmax(0, 1fr)" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
         <h2 style={{ margin: 0, fontSize: 22 }}>{dados.nome}</h2>
+        {grupo && <span style={{ fontSize: 12, color: cor.textoSuave }}>soma de {dados.chave.split(",").length} lojas · ticket, repasse e custo recalculados sobre as somas</span>}
         {plats.map((p) => <span key={p} style={seloPlataforma(p)}>{nomePlataforma(p)}</span>)}
         {filtro !== "TODAS" && <span style={{ fontSize: 12, color: cor.textoSuave }}>mostrando só {nomePlataforma(filtro)}</span>}
         <Selo fonte={a.fonte} />
@@ -187,11 +236,11 @@ export default function BoletimLoja({ dados, onAtualizar, somenteLeitura = false
           titulo="Conversão"
           valor={percentual(a.conversao)}
           delta={variacao(v.conversao, { pontos: true })}
-          nota={so99 ? notaIfood : juntar(a.conversao == null ? (somenteLeitura ? "ainda não lançada" : "lance abaixo") : conversaoBoa ? "✓ boa (meta 15%)" : "✕ abaixo da meta de 15%", notaIfood)}
+          nota={juntar(a.conversao == null ? (somenteLeitura || so99 ? "ainda não lançada" : "lance abaixo") : conversaoBoa ? "✓ boa (meta 15%)" : "✕ abaixo da meta de 15%", nota99(n99?.conversao != null))}
           destaque={a.conversao == null ? undefined : conversaoBoa ? "#9FD3B5" : "#F2B79B"}
         />
         <Cartao titulo="Cancelamentos" valor={inteiro(a.cancelamentos)} delta={variacao(v.cancelamentos, { inverso: true })} nota={percentual(a.taxaCancelamento)} />
-        <Cartao titulo="Novos clientes" valor={inteiro(a.novosClientes)} delta={variacao(v.novosClientes)} nota={notaIfood} />
+        <Cartao titulo="Novos clientes" valor={inteiro(a.novosClientes)} delta={variacao(v.novosClientes)} nota={nota99(n99?.novosClientes != null)} />
         <Cartao titulo="Repasse" valor={reaisCurto(a.repasse)} delta={variacao(v.repasse)}
                 nota={a.repasse == null ? (so99 ? undefined : duas && filtro === "TODAS" ? "falta o repasse do iFood" : somenteLeitura ? "ainda não lançado" : "lance abaixo") : "líquido + recebido via loja"} />
         <Cartao titulo="Taxa de repasse" valor={percentual(a.taxaRepasse)} delta={variacao(v.taxaRepasse, { pontos: true })}
@@ -211,7 +260,13 @@ export default function BoletimLoja({ dados, onAtualizar, somenteLeitura = false
         </Bloco>
       )}
 
-      {!somenteLeitura && !so99 && (
+      {!somenteLeitura && !grupo && n99 && (
+        <Bloco titulo="Conversão e novos clientes da 99" subtitulo="do Portal 99Food — a API da 99 não traz esses números">
+          <Lancamento99 key={`99-${dados.chave}-${dados.periodo.inicio}`} dados={dados} onSalvo={onAtualizar} />
+        </Bloco>
+      )}
+
+      {!somenteLeitura && !so99 && !grupo && (
         <Bloco titulo="Valores do Portal no período (iFood)" subtitulo="do Portal do Parceiro (Financeiro) — ficam salvos para este período">
           <Lancamento key={`${dados.chave}-${dados.periodo.inicio}`} dados={dados} onSalvo={onAtualizar} />
         </Bloco>

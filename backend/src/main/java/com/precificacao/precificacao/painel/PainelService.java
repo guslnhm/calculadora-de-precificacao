@@ -44,6 +44,7 @@ public class PainelService {
     public static final String TODAS = "TODAS";
     public static final String IFOOD = "IFOOD";
     public static final String FOOD99 = "99FOOD";
+    public static final String GRUPO = "GRUPO";
 
     /** Filtro de plataforma da tela: TODAS (padrão), IFOOD ou 99FOOD. */
     public static String filtro(String plataforma) {
@@ -287,7 +288,20 @@ public class PainelService {
         return loja(chave, tipo, inicio, quantos, TODAS);
     }
 
+    /** Lojas de uma chave "a,b,c" (várias lojas somadas), sem repetidas. */
+    public static List<String> chavesDoGrupo(String chave) {
+        return chave == null ? List.of() : java.util.Arrays.stream(chave.split(","))
+                .map(String::strip).filter(c -> !c.isEmpty()).distinct().toList();
+    }
+
     public Loja loja(String chave, String tipo, LocalDate inicio, int quantos, String plataforma) {
+        List<String> grupo = chavesDoGrupo(chave);
+        if (grupo.size() > 1) {
+            return lojaGrupo(grupo, tipo, inicio, quantos, plataforma);
+        }
+        if (grupo.size() == 1) {
+            chave = grupo.get(0);
+        }
         String f = filtro(plataforma);
         Periodo p = periodo(tipo, inicio);
         List<Periodo> periodos = new ArrayList<>();
@@ -371,6 +385,78 @@ public class PainelService {
         }
         return new Loja(chave, n[0], n[1], p, a, b, variacao(a, b), serie, dias, incs, curva, recordes(serie), f,
                 plataformas(porPlat, chave), porPlataforma);
+    }
+
+    /** Boletim de várias lojas juntas: cada número somado (ou recalculado sobre as somas), dia a dia e período a período. */
+    Loja lojaGrupo(List<String> chaves, String tipo, LocalDate inicio, int quantos, String plataforma) {
+        List<Loja> ls = new ArrayList<>();
+        for (String c : chaves) {
+            ls.add(loja(c, tipo, inicio, quantos, plataforma));
+        }
+        Loja l0 = ls.get(0);
+        List<PontoSerie> serie = new ArrayList<>();
+        for (int k = 0; k < l0.serie().size(); k++) {
+            final int idx = k;
+            List<PontoSerie> pts = ls.stream().map(l -> l.serie().get(idx)).toList();
+            serie.add(new PontoSerie(pts.get(0).periodo(), somarLojas(pts.stream().map(PontoSerie::metricas).toList()),
+                    pts.stream().anyMatch(PontoSerie::alteracaoCardapio),
+                    pts.stream().map(PontoSerie::faturamentoIfood).reduce(null, PainelService::soma),
+                    pts.stream().map(PontoSerie::faturamento99).reduce(null, PainelService::soma)));
+        }
+        Map<LocalDate, List<DiaLoja>> porDia = new java.util.TreeMap<>();
+        ls.forEach(l -> l.dias().forEach(d -> porDia.computeIfAbsent(d.dia(), x -> new ArrayList<>()).add(d)));
+        List<DiaLoja> dias = new ArrayList<>();
+        porDia.forEach((dia, ds) -> {
+            int ped = 0, canc = 0, peso = 0;
+            Integer novos = null;
+            BigDecimal tempo = BigDecimal.ZERO;
+            for (DiaLoja d : ds) {
+                ped += d.pedidos();
+                canc += d.cancelados();
+                novos = soma(novos, d.novosClientes());
+                if (d.tempoEntrega() != null && d.pedidos() > 0) {
+                    tempo = tempo.add(d.tempoEntrega().multiply(BigDecimal.valueOf(d.pedidos())));
+                    peso += d.pedidos();
+                }
+            }
+            dias.add(new DiaLoja(dia, ped, canc, ds.stream().map(DiaLoja::faturamento).reduce(null, PainelService::soma),
+                    novos, peso == 0 ? null : tempo.divide(BigDecimal.valueOf(peso), 1, RoundingMode.HALF_UP),
+                    ds.stream().map(DiaLoja::faturamentoIfood).reduce(null, PainelService::soma),
+                    ds.stream().map(DiaLoja::faturamento99).reduce(null, PainelService::soma)));
+        });
+        List<IncidenteLoja> incs = new ArrayList<>();
+        ls.forEach(l -> incs.addAll(l.incidentes()));
+        incs.sort(Comparator.comparing(IncidenteLoja::inicio));
+        // venda média por dia/hora: soma das lojas
+        Map<String, Map<String, Object>> curva = new LinkedHashMap<>();
+        for (Loja l : ls) {
+            for (Map<String, Object> m : l.curva()) {
+                String k = m.get("diaSemana") + "|" + m.get("hora");
+                Map<String, Object> alvo = curva.computeIfAbsent(k, x -> {
+                    Map<String, Object> n = new LinkedHashMap<>(m);
+                    n.put("faturamentoMedio", BigDecimal.ZERO);
+                    return n;
+                });
+                Object v = m.get("faturamentoMedio");
+                if (v instanceof BigDecimal b) {
+                    alvo.put("faturamentoMedio", ((BigDecimal) alvo.get("faturamentoMedio")).add(b));
+                }
+            }
+        }
+        Metricas a = somarLojas(ls.stream().map(Loja::atual).toList());
+        Metricas b = somarLojas(ls.stream().map(Loja::anterior).toList());
+        Map<String, Metricas> porPlataforma = new LinkedHashMap<>();
+        for (String plat : List.of(IFOOD, FOOD99)) {
+            Metricas m = somarLojas(ls.stream().map(l -> l.porPlataforma().get(plat)).toList());
+            if (m != null) {
+                porPlataforma.put(plat, m);
+            }
+        }
+        java.util.LinkedHashSet<String> plats = new java.util.LinkedHashSet<>();
+        ls.forEach(l -> plats.addAll(l.plataformas()));
+        String nome = String.join(" + ", ls.stream().map(Loja::nome).toList());
+        return new Loja(String.join(",", chaves), nome, l0.plataforma(), l0.periodo(), a, b, variacao(a, b), serie, dias,
+                incs, new ArrayList<>(curva.values()), recordes(serie), l0.filtro(), new ArrayList<>(plats), porPlataforma);
     }
 
     private Map<String, Object> recordes(List<PontoSerie> serie) {
@@ -484,6 +570,10 @@ public class PainelService {
         for (Manual m : repo.manuais(tipo, de, ate)) {
             manuais.computeIfAbsent(m.chave(), k -> new HashMap<>()).put(m.inicio(), m);
         }
+        Map<String, Map<LocalDate, PainelRepository.Manual99>> manuais99 = new HashMap<>();
+        for (PainelRepository.Manual99 m : repo.manuais99(tipo, de, ate)) {
+            manuais99.computeIfAbsent(m.chave(), k -> new HashMap<>()).put(m.inicio(), m);
+        }
         Map<String, Map<ChaveHora, BigDecimal>> curvas = repo.curvas();
         OffsetDateTime agora = OffsetDateTime.now(clock);
         List<Intervalo> incidentes = unir(repo.incidentes(inicioDe(new Periodo(tipo, de, ate)),
@@ -512,7 +602,8 @@ public class PainelService {
                         : ChronoUnit.DAYS.between(p.inicio(), fimEfetivo) + 1;
                 PeriodoBi b = bi.getOrDefault(c, Map.of()).get(p.inicio());
                 Manual m = manuais.getOrDefault(c, Map.of()).get(p.inicio());
-                Metricas m99 = metricas99(c, p, dias99, cobertura99, bi99);
+                Metricas m99 = com99(metricas99(c, p, dias99, cobertura99, bi99),
+                        manuais99.getOrDefault(c, Map.of()).get(p.inicio()));
                 Estimativa perda = null;
                 if (ehMerchant(c)) {
                     perda = Estimativa.ZERO;
@@ -569,6 +660,101 @@ public class PainelService {
         return ds.isEmpty() ? null : de99(ds);
     }
 
+    /** Conversão e novos clientes da 99 lançados à mão por cima dos números da API/BI. */
+    static Metricas com99(Metricas m, PainelRepository.Manual99 x) {
+        if (m == null || x == null) {
+            return m;
+        }
+        return new Metricas(m.fonte(), m.pedidos(), m.faturamento(), m.ticket(), m.cancelamentos(), m.taxaCancelamento(),
+                x.novosClientes() != null ? x.novosClientes() : m.novosClientes(),
+                x.conversao() != null ? x.conversao() : m.conversao(), m.repasse(), m.tempoEntrega(), m.incentivoLoja(),
+                m.minutosFechada(), m.perdaEstimada(), x.conversao() != null || m.conversaoManual(), m.repasseManual(),
+                m.valorBruto(), m.valorLiquido(), m.recebidoViaLoja(), m.repassadoPlataforma(), m.taxaRepasse(),
+                m.custoPlataforma());
+    }
+
+    /**
+     * Conversão de várias fontes juntas: visitas de cada uma = pedidos ÷ conversão; total = Σ pedidos ÷ Σ visitas.
+     * Só quando todas as fontes com pedidos têm conversão.
+     */
+    static BigDecimal conversaoJunta(List<Metricas> ms) {
+        BigDecimal ped = BigDecimal.ZERO, visitas = BigDecimal.ZERO;
+        for (Metricas m : ms) {
+            if (m == null || m.pedidos() == null || m.pedidos() == 0) {
+                continue;
+            }
+            if (m.conversao() == null || m.conversao().signum() <= 0) {
+                return null;
+            }
+            ped = ped.add(BigDecimal.valueOf(m.pedidos()));
+            visitas = visitas.add(BigDecimal.valueOf(m.pedidos()).divide(m.conversao(), 6, RoundingMode.HALF_UP));
+        }
+        return visitas.signum() == 0 ? null : ped.divide(visitas, 4, RoundingMode.HALF_UP);
+    }
+
+    /**
+     * Várias lojas somadas: pedidos, faturamento, cancelamentos, novos clientes e valores do Portal somados;
+     * ticket, taxa de repasse e custo recalculados sobre as somas; tempo de entrega ponderado pelos pedidos.
+     * Repasse só quando todas as lojas com faturamento têm repasse.
+     */
+    static Metricas somarLojas(List<Metricas> lista) {
+        List<Metricas> ms = lista.stream().filter(java.util.Objects::nonNull).toList();
+        if (ms.isEmpty()) {
+            return null;
+        }
+        if (ms.size() == 1) {
+            return ms.get(0);
+        }
+        Integer ped = null, canc = null, novos = null;
+        Long min = null;
+        BigDecimal fat = null, inc = null, perda = null, rep = BigDecimal.ZERO, bruto = BigDecimal.ZERO,
+                liq = null, rec = null, repd = null, tempoSoma = BigDecimal.ZERO;
+        boolean repasseEmTodas = true, brutoEmTodas = true, convManual = false, repManual = false;
+        int tempoPeso = 0;
+        java.util.Set<String> fontes = new java.util.HashSet<>();
+        for (Metricas m : ms) {
+            fontes.add(m.fonte());
+            ped = soma(ped, m.pedidos());
+            canc = soma(canc, m.cancelamentos());
+            novos = soma(novos, m.novosClientes());
+            fat = soma(fat, m.faturamento());
+            inc = soma(inc, m.incentivoLoja());
+            perda = soma(perda, m.perdaEstimada());
+            if (m.minutosFechada() != null) {
+                min = (min == null ? 0L : min) + m.minutosFechada();
+            }
+            boolean temFat = m.faturamento() != null && m.faturamento().signum() != 0;
+            if (m.repasse() != null) {
+                rep = rep.add(m.repasse());
+            } else if (temFat) {
+                repasseEmTodas = false;
+            }
+            if (m.valorBruto() != null) {
+                bruto = bruto.add(m.valorBruto());
+            } else if (temFat) {
+                brutoEmTodas = false;
+            }
+            liq = soma(liq, m.valorLiquido());
+            rec = soma(rec, m.recebidoViaLoja());
+            repd = soma(repd, m.repassadoPlataforma());
+            if (m.tempoEntrega() != null && m.pedidos() != null && m.pedidos() > 0) {
+                tempoSoma = tempoSoma.add(m.tempoEntrega().multiply(BigDecimal.valueOf(m.pedidos())));
+                tempoPeso += m.pedidos();
+            }
+            convManual |= m.conversaoManual();
+            repManual |= m.repasseManual();
+        }
+        BigDecimal repasse = repasseEmTodas ? rep : null;
+        BigDecimal brutoT = brutoEmTodas ? bruto : null;
+        BigDecimal taxa = taxaRepasse(repasse, brutoT, repd);
+        return new Metricas(fontes.size() == 1 ? fontes.iterator().next() : GRUPO, ped, fat,
+                ped == null || ped == 0 || fat == null ? null : fat.divide(BigDecimal.valueOf(ped), 2, RoundingMode.HALF_UP),
+                canc, ped == null || canc == null ? null : taxa(canc, ped + canc), novos, conversaoJunta(ms), repasse,
+                tempoPeso == 0 ? null : tempoSoma.divide(BigDecimal.valueOf(tempoPeso), 1, RoundingMode.HALF_UP),
+                inc, min, perda, convManual, repManual, brutoT, liq, rec, repd, taxa,
+                taxa == null ? null : BigDecimal.ONE.subtract(taxa));
+    }
+
     /** Números da 99 pela API: faturamento = valor dos itens; repasse = repasse da 99 + recebido direto. */
     static Metricas de99(List<Fonte99.Dia99> ds) {
         int ped = 0, canc = 0;
@@ -605,7 +791,8 @@ public class PainelService {
         BigDecimal taxa = repasseNasDuas ? taxaRepasse(repasse, bruto, i.repassadoPlataforma()) : null;
         return new Metricas(TODAS, ped, fat,
                 ped == null || ped == 0 || fat == null ? null : fat.divide(BigDecimal.valueOf(ped), 2, RoundingMode.HALF_UP),
-                canc, ped == null || canc == null ? null : taxa(canc, ped + canc), i.novosClientes(), i.conversao(), repasse,
+                canc, ped == null || canc == null ? null : taxa(canc, ped + canc), soma(i.novosClientes(), n.novosClientes()),
+                n.conversao() == null ? i.conversao() : conversaoJunta(List.of(i, n)), repasse,
                 i.tempoEntrega(), i.incentivoLoja(), i.minutosFechada(), i.perdaEstimada(), i.conversaoManual(),
                 i.repasseManual(), bruto, soma(i.valorLiquido(), n.valorLiquido()),
                 soma(i.recebidoViaLoja(), n.recebidoViaLoja()), i.repassadoPlataforma(), taxa,

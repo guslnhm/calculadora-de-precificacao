@@ -84,6 +84,28 @@ public class PainelController {
         return painel.loja(chave, tipo, inicio, Math.min(Math.max(quantos, 2), 52), plataforma);
     }
 
+    public record Manual99Request(String chave, String periodoTipo, LocalDate inicio, BigDecimal conversao,
+                                  Integer novosClientes) {
+    }
+
+    /** Conversão e novos clientes da 99 no período (Portal 99Food). */
+    @PutMapping("/manual99")
+    public Map<String, Object> manual99(@RequestBody Manual99Request req, HttpServletRequest http) {
+        if (req.chave() == null || req.chave().isBlank() || req.chave().contains(",") || req.inicio() == null) {
+            throw new IllegalArgumentException("Informe a loja e o período");
+        }
+        PainelService.Periodo p = painel.periodo(req.periodoTipo(), req.inicio());
+        BigDecimal conv = req.conversao();
+        if (conv != null && conv.compareTo(BigDecimal.ONE) > 0) {
+            conv = conv.movePointLeft(2); // aceita 19,2 (%) ou 0,192
+        }
+        Sessao s = Sessao.de(http);
+        Object usuario = s != null ? s.nome() : http.getAttribute("usuarioNome");
+        repo.salvarManual99(new PainelRepository.Manual99(req.chave().strip(), p.tipo(), p.inicio(), conv,
+                req.novosClientes()), usuario == null ? null : usuario.toString(), OffsetDateTime.now(clock));
+        return Map.of("ok", true, "periodo", p);
+    }
+
     @PutMapping("/manual")
     public Map<String, Object> manual(@RequestBody ManualRequest req, HttpServletRequest http) {
         if (req.chave() == null || req.chave().isBlank() || req.inicio() == null) {
