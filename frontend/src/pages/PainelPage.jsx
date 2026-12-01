@@ -101,6 +101,13 @@ export default function PainelPage({ mentorado = false }) {
   }
 
   const opcoesLoja = (carteira?.linhas || []).slice().sort((a, b) => (a.nome || "").localeCompare(b.nome || ""));
+  // várias lojas somadas: a chave vira "a,b,c"
+  const selecionadas = lojaChave ? lojaChave.split(",").filter(Boolean) : [];
+  const nomeLoja = (c) => opcoesLoja.find((l) => l.chave === c)?.nome || c;
+  function trocarLojas(lista) {
+    setLojaChave(lista.length ? lista.join(",") : null);
+    setLoja(null);
+  }
 
   return (
     <div className="painel" style={{ color: cor.texto, display: "grid", gap: 16, minWidth: 0, gridTemplateColumns: "minmax(0, 1fr)" }}>
@@ -155,11 +162,30 @@ export default function PainelPage({ mentorado = false }) {
           </button>
         ))}
         {aba === "loja" && (
-          <select value={lojaChave || ""} onChange={(e) => { setLojaChave(e.target.value); setLoja(null); }}
-                  style={{ ...campo, marginLeft: "auto", maxWidth: 320, alignSelf: "center" }}>
-            <option value="">Escolha a loja...</option>
-            {opcoesLoja.map((l) => <option key={l.chave} value={l.chave}>{l.nome}</option>)}
-          </select>
+          <div style={{ marginLeft: "auto", display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", alignSelf: "center" }}>
+            {selecionadas.length > 1 && selecionadas.map((c) => (
+              <span key={c} style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 12, padding: "3px 8px",
+                                     borderRadius: 999, border: `1px solid ${cor.bordaCampo}`, background: cor.campo }}>
+                {nomeLoja(c)}
+                <button title="Tirar da soma" onClick={() => trocarLojas(selecionadas.filter((x) => x !== c))}
+                        style={{ border: "none", background: "none", cursor: "pointer", color: cor.textoSuave, padding: 0 }}>✕</button>
+              </span>
+            ))}
+            {selecionadas.length <= 1 && (
+              <select value={lojaChave || ""} onChange={(e) => trocarLojas(e.target.value ? [e.target.value] : [])}
+                      style={{ ...campo, maxWidth: 320 }}>
+                <option value="">Escolha a loja...</option>
+                {opcoesLoja.map((l) => <option key={l.chave} value={l.chave}>{l.nome}</option>)}
+              </select>
+            )}
+            {selecionadas.length >= 1 && (
+              <select value="" onChange={(e) => e.target.value && trocarLojas([...selecionadas, e.target.value])}
+                      style={{ ...campo, maxWidth: 220 }} title="Somar outra loja a esta">
+                <option value="">+ somar loja...</option>
+                {opcoesLoja.filter((l) => !selecionadas.includes(l.chave)).map((l) => <option key={l.chave} value={l.chave}>{l.nome}</option>)}
+              </select>
+            )}
+          </div>
         )}
       </div>
 

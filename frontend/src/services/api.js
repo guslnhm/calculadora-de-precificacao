@@ -565,6 +565,7 @@ export const painelApi = {
   loja: (chave, tipo, inicio, quantos, plataforma) =>
     requisicao("GET", `/painel/loja${query({ chave, tipo, inicio, quantos, plataforma })}`),
   salvarManual: (dados) => requisicao("PUT", "/painel/manual", dados),
+  salvarManual99: (dados) => requisicao("PUT", "/painel/manual99", dados),
   status: () => requisicao("GET", "/painel/status"),
   coletar: () => requisicao("POST", "/painel/coletar"),
   coletarLoja: (merchantId) => requisicao("POST", `/painel/coletar/${encodeURIComponent(merchantId)}`),
