@@ -650,10 +650,13 @@ public class PainelService {
         LocalDate desde = cobertura.get(c);
         List<Fonte99.Dia99> ds = dias99.getOrDefault(c, List.of()).stream()
                 .filter(d -> !d.dia().isBefore(p.inicio()) && !d.dia().isAfter(p.fim())).toList();
-        if (desde != null && !p.inicio().isBefore(desde)) {
-            return de99(ds);
-        }
         PeriodoBi b = bi99.getOrDefault(c, Map.of()).get(p.inicio());
+        if (desde != null && !p.inicio().isBefore(desde)) {
+            // números da API; conversão e novos clientes (que a API não traz) do BI, quando lançados lá
+            Metricas api = de99(ds);
+            return b == null ? api : com99(api, new PainelRepository.Manual99(c, p.tipo(), p.inicio(), b.conversao(),
+                    b.novosClientes()));
+        }
         if (b != null) {
             return deBi(b, null, null);
         }
