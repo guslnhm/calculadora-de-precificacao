@@ -15,15 +15,31 @@ jobs:
           test -n "$BI_DATABASE_URL" || { echo "secret BI_DATABASE_URL vazio"; exit 1; }
           cat > q.sql <<'SQL'
           \pset pager off
-          \echo === operacoes com dados 99 no gold ===
-          SELECT f.id_operacao, l.nome_loja, o.nome_operacao, count(*) linhas, min(f.data_inicio), max(f.data_inicio),
-                 (SELECT count(*) FROM gold.financeiro_periodo g WHERE g.id_operacao=f.id_operacao AND g.id_plataforma=1) linhas_ifood
-          FROM gold.financeiro_periodo f JOIN silver.dim_operacao o ON o.id_operacao=f.id_operacao JOIN silver.dim_loja l ON l.id_loja=o.id_loja
-          WHERE f.id_plataforma=2 GROUP BY 1,2,3 ORDER BY 2,3;
-          \echo === alias 99 ===
-          SELECT a.id_operacao, a.nome_origem, a.id_loja_origem FROM silver.dim_operacao_alias a WHERE a.id_plataforma=2 ORDER BY 2;
-          \echo === exemplo linha 99 gold ===
-          SELECT periodo_tipo, data_inicio, qtd_pedidos, valor_itens, valor_bruto, valor_liquido, recebido_via_loja, repasse, custo_plataforma FROM gold.financeiro_periodo WHERE id_plataforma=2 ORDER BY data_inicio DESC LIMIT 3;
+          \echo === lojas brub/lux ===
+          SELECT o.id_operacao, l.nome_loja, o.nome_operacao FROM silver.dim_operacao o JOIN silver.dim_loja l ON l.id_loja=o.id_loja
+          WHERE l.nome_loja ILIKE '%brub%' OR l.nome_loja ILIKE '%lux%' OR o.nome_operacao ILIKE '%brub%' OR o.nome_operacao ILIKE '%lux%' OR l.nome_loja ILIKE '%brab%' ORDER BY 1;
+          \echo === aliases ===
+          SELECT a.id_operacao, a.id_plataforma, a.nome_origem, a.id_loja_origem FROM silver.dim_operacao_alias a
+          WHERE a.id_operacao IN (SELECT o.id_operacao FROM silver.dim_operacao o JOIN silver.dim_loja l ON l.id_loja=o.id_loja
+            WHERE l.nome_loja ILIKE '%brub%' OR l.nome_loja ILIKE '%lux%' OR o.nome_operacao ILIKE '%brub%' OR o.nome_operacao ILIKE '%lux%' OR l.nome_loja ILIKE '%brab%') ORDER BY 1,2;
+          \echo === pedidos ifood por dia em novembro (silver) ===
+          SELECT f.id_operacao, count(DISTINCT f.data_hora_pedido::date) dias, min(f.data_hora_pedido::date), max(f.data_hora_pedido::date), count(*) ped
+          FROM silver.fato_pedido f WHERE f.data_hora_pedido >= '2026-11-01' AND f.data_hora_pedido < '2026-12-01'
+            AND f.id_operacao IN (SELECT o.id_operacao FROM silver.dim_operacao o JOIN silver.dim_loja l ON l.id_loja=o.id_loja
+            WHERE l.nome_loja ILIKE '%brub%' OR l.nome_loja ILIKE '%lux%' OR o.nome_operacao ILIKE '%brub%' OR o.nome_operacao ILIKE '%lux%' OR l.nome_loja ILIKE '%brab%')
+          GROUP BY 1 ORDER BY 1;
+          \echo === ultimo dia no silver geral ===
+          SELECT id_plataforma, max(data_hora_pedido::date) FROM silver.fato_pedido GROUP BY 1;
+          \echo === gold novembro/outubro ===
+          SELECT g.id_operacao, g.id_plataforma, g.periodo_tipo, g.data_inicio, g.qtd_pedidos IS NOT NULL ped, g.valor_bruto IS NOT NULL bruto, g.repasse IS NOT NULL repasse,
+                 g.custo_plataforma IS NOT NULL custo, g.alteracao_cardapio
+          FROM gold.financeiro_periodo g WHERE g.data_inicio >= '2026-10-01'
+            AND g.id_operacao IN (SELECT o.id_operacao FROM silver.dim_operacao o JOIN silver.dim_loja l ON l.id_loja=o.id_loja
+            WHERE l.nome_loja ILIKE '%brub%' OR l.nome_loja ILIKE '%lux%' OR o.nome_operacao ILIKE '%brub%' OR o.nome_operacao ILIKE '%lux%' OR l.nome_loja ILIKE '%brab%')
+            AND (g.periodo_tipo='MENSAL' OR g.data_inicio >= '2026-11-01')
+          ORDER BY 1,2,3,4;
+          \echo === colunas gold ===
+          SELECT column_name FROM information_schema.columns WHERE table_schema='gold' AND table_name='financeiro_periodo' ORDER BY ordinal_position;
           SQL
           docker run --rm -e BI_DATABASE_URL -v "$PWD:/w" postgres:18 \
             sh -c 'psql "$BI_DATABASE_URL" -X -f /w/q.sql > /w/saida.txt 2>&1 || true'
