@@ -775,8 +775,15 @@ public class PainelService {
         return b == null ? BigDecimal.ZERO : b;
     }
 
-    private static Integer soma(Integer a, Integer b) {
-        return a == null ? b : b == null ? a : a + b;
+    static Integer soma(Integer a, Integer b) {
+        // sem operador ternário: "b == null ? a : a + b" vira int e desembrulha null (NullPointerException)
+        if (a == null) {
+            return b;
+        }
+        if (b == null) {
+            return a;
+        }
+        return a + b;
     }
 
     private static BigDecimal soma(BigDecimal a, BigDecimal b) {
