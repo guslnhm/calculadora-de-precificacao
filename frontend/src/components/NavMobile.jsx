@@ -106,6 +106,11 @@ const CSS = `
   body { -webkit-tap-highlight-color: transparent; overscroll-behavior-y: none; }
   /* iPhone não dá zoom ao tocar num campo com letra de 16px ou mais */
   input, select, textarea { font-size: 16px !important; }
+  /* telas feitas para o computador: colunas lado a lado viram uma coluna só, e nada passa da largura da tela */
+  main [style*="grid-template-columns: 1fr 1fr"],
+  main [style*="grid-template-columns: repeat(2, 1fr)"] { grid-template-columns: minmax(0, 1fr) !important; }
+  main input, main select, main textarea { max-width: 100%; min-width: 0; }
+  main span[style*="inline-flex"] { max-width: 100%; white-space: normal !important; overflow-wrap: anywhere; }
 `;
 
 const s = {
@@ -124,7 +129,8 @@ const s = {
   logo: { height: 20, width: "auto", display: "block" },
   area: { flex: 1, fontSize: 15, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", paddingLeft: 12, borderLeft: "1px solid rgba(255,255,255,0.45)" },
   conta: { background: "rgba(255,255,255,0.18)", border: "none", borderRadius: 999, width: 36, height: 36, padding: 0, display: "grid", placeItems: "center", cursor: "pointer" },
-  main: { padding: "16px 14px", background: FUNDO, minHeight: "calc(100vh - 56px)" },
+  // tabelas largas rolam para o lado dentro da página, sem alargar a tela inteira
+  main: { padding: "16px 14px", background: FUNDO, minHeight: "calc(100vh - 56px)", overflowX: "auto", maxWidth: "100vw" },
   barra: {
     position: "fixed",
     left: 0,
