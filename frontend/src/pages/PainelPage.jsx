@@ -10,7 +10,7 @@ import Food99 from "../components/painel/Food99";
 import Clientes from "../components/painel/Clientes";
 import SeletorLojas from "../components/painel/SeletorLojas";
 import { baseApi, clientesApi } from "../services/api";
-import { campo, cor, moverPeriodo, PLATAFORMAS, rotuloPeriodo } from "../components/painel/fmt";
+import { cor, moverPeriodo, PLATAFORMAS, rotuloPeriodo } from "../components/painel/fmt";
 import useMobile from "../hooks/useMobile";
 
 const ABAS = [
