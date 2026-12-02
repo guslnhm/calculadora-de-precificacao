@@ -20,7 +20,7 @@ const ABAS = [
   { id: "coleta", rotulo: "Dados e coleta" },
   { id: "sql", rotulo: "Consultas SQL", precisaBase: true },
   { id: "99food", rotulo: "99Food" },
-  { id: "clientes", rotulo: "Clientes" },
+  { id: "clientes", rotulo: "Clientes e lojas" },
 ];
 
 const ABAS_MENTORADO = ["carteira", "loja"];
@@ -212,7 +212,7 @@ export default function PainelPage({ mentorado = false }) {
       {aba === "coleta" && !mentorado && <Coleta />}
       {aba === "sql" && !mentorado && baseConfigurada && <ConsultaBase />}
       {aba === "99food" && !mentorado && <Food99 />}
-      {aba === "clientes" && !mentorado && <Clientes clientes={clientes} lojas={opcoesLoja} onMudou={carregarClientes} />}
+      {aba === "clientes" && !mentorado && <Clientes clientes={clientes} lojas={opcoesLoja} onMudou={() => { carregarClientes(); carregarCarteira(); }} />}
     </div>
   );
 }

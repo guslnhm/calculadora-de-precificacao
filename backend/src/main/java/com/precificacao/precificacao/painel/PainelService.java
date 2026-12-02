@@ -217,6 +217,12 @@ public class PainelService {
      * não têm números no período.
      */
     public Carteira carteira(String tipo, LocalDate inicio, Set<String> permitidas, String plataforma) {
+        return carteira(tipo, inicio, permitidas, plataforma, false);
+    }
+
+    /** Para a equipe, as lojas desativadas ficam de fora (a não ser que {@code incluirInativas}). */
+    public Carteira carteira(String tipo, LocalDate inicio, Set<String> permitidas, String plataforma,
+                             boolean incluirInativas) {
         String f = filtro(plataforma);
         Periodo p = periodo(tipo, inicio);
         Periodo ant = p.anterior();
@@ -228,6 +234,8 @@ public class PainelService {
         if (permitidas != null) {
             chaves.retainAll(permitidas);
             chaves.addAll(permitidas);
+        } else if (!incluirInativas) {
+            chaves.removeAll(repo.lojasInativas());
         }
         List<Linha> linhas = new ArrayList<>();
         for (String c : chaves) {
