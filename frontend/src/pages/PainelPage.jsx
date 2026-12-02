@@ -9,6 +9,7 @@ import ConsultaBase from "../components/painel/ConsultaBase";
 import Food99 from "../components/painel/Food99";
 import { baseApi } from "../services/api";
 import { campo, cor, moverPeriodo, PLATAFORMAS, rotuloPeriodo } from "../components/painel/fmt";
+import useMobile from "../hooks/useMobile";
 
 const ABAS = [
   { id: "carteira", rotulo: "Carteira" },
@@ -36,6 +37,7 @@ export default function PainelPage({ mentorado = false }) {
   const [erro, setErro] = useState("");
   const jaAbriuSozinho = useRef(false);
   const [baseConfigurada, setBaseConfigurada] = useState(false);
+  const mobile = useMobile();
 
   useEffect(() => {
     if (mentorado) return;
@@ -109,23 +111,50 @@ export default function PainelPage({ mentorado = false }) {
     setLoja(null);
   }
 
+  const seletorLoja = (
+    <div style={mobile ? { display: "grid", gap: 8 } : { marginLeft: "auto", display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", alignSelf: "center" }}>
+      {selecionadas.length > 1 && selecionadas.map((c) => (
+        <span key={c} style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 12, padding: "3px 8px",
+                               borderRadius: 999, border: `1px solid ${cor.bordaCampo}`, background: cor.campo, justifySelf: "start" }}>
+          {nomeLoja(c)}
+          <button title="Tirar da soma" onClick={() => trocarLojas(selecionadas.filter((x) => x !== c))}
+                  style={{ border: "none", background: "none", cursor: "pointer", color: cor.textoSuave, padding: 0 }}>✕</button>
+        </span>
+      ))}
+      {selecionadas.length <= 1 && (
+        <select value={lojaChave || ""} onChange={(e) => trocarLojas(e.target.value ? [e.target.value] : [])}
+                style={{ ...campo, maxWidth: mobile ? "100%" : 320, width: mobile ? "100%" : undefined }}>
+          <option value="">Escolha a loja...</option>
+          {opcoesLoja.map((l) => <option key={l.chave} value={l.chave}>{l.nome}</option>)}
+        </select>
+      )}
+      {selecionadas.length >= 1 && (
+        <select value="" onChange={(e) => e.target.value && trocarLojas([...selecionadas, e.target.value])}
+                style={{ ...campo, maxWidth: mobile ? "100%" : 220, width: mobile ? "100%" : undefined }} title="Somar outra loja a esta">
+          <option value="">+ somar loja...</option>
+          {opcoesLoja.filter((l) => !selecionadas.includes(l.chave)).map((l) => <option key={l.chave} value={l.chave}>{l.nome}</option>)}
+        </select>
+      )}
+    </div>
+  );
+
   return (
     <div className="painel" style={{ color: cor.texto, display: "grid", gap: 16, minWidth: 0, gridTemplateColumns: "minmax(0, 1fr)" }}>
-      <style>{".painel table, .painel th, .painel td { border: none; background: transparent; }"}</style>
-      <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-        <div>
-          <h1 style={{ margin: 0, fontSize: 24 }}>Painel</h1>
-          <div style={{ fontSize: 12, color: cor.textoSuave }}>
+      <style>{".painel table, .painel th, .painel td { border: none; background: transparent; } .painel-abas::-webkit-scrollbar { display: none; } .painel-abas { scrollbar-width: none; }"}</style>
+      <div style={{ display: "flex", alignItems: "center", gap: mobile ? 10 : 12, flexWrap: "wrap" }}>
+        <div style={{ minWidth: 0 }}>
+          <h1 style={{ margin: 0, fontSize: mobile ? 20 : 24 }}>Painel</h1>
+          <div style={{ fontSize: 12, color: cor.textoSuave, display: mobile && !mentorado ? "none" : undefined }}>
             {mentorado ? "Resultados da sua operação · atualizado todo dia com os números de ontem" : "Resultados das lojas · iFood (Analytics, D-1) + 99Food (API) + histórico do BI"}
           </div>
         </div>
         {aba !== "coleta" && aba !== "sql" && aba !== "99food" && (
-          <div style={{ marginLeft: "auto", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <div style={mobile ? filtrosMobile : { marginLeft: "auto", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
             {aba !== "lancamentos" && (
-              <div style={{ display: "flex", border: `1px solid ${cor.bordaCampo}`, borderRadius: 8, overflow: "hidden" }} title="Plataforma">
+              <div style={{ display: "flex", border: `1px solid ${cor.bordaCampo}`, borderRadius: 8, overflow: "hidden", flex: mobile ? "1 1 auto" : undefined }} title="Plataforma">
                 {PLATAFORMAS.map((p) => (
                   <button key={p.id} onClick={() => setPlataforma(p.id)}
-                          style={{ padding: "8px 12px", border: "none", cursor: "pointer", fontSize: 13,
+                          style={{ padding: mobile ? "9px 6px" : "8px 12px", flex: mobile ? 1 : undefined, whiteSpace: "nowrap", border: "none", cursor: "pointer", fontSize: 13,
                             background: plataforma === p.id ? cor.destaque : cor.campo, color: plataforma === p.id ? "#fff" : cor.texto,
                             fontWeight: plataforma === p.id ? 700 : 400 }}>
                     {p.rotulo}
@@ -133,66 +162,45 @@ export default function PainelPage({ mentorado = false }) {
                 ))}
               </div>
             )}
-            <div style={{ display: "flex", border: `1px solid ${cor.bordaCampo}`, borderRadius: 8, overflow: "hidden" }}>
+            <div style={{ display: "flex", border: `1px solid ${cor.bordaCampo}`, borderRadius: 8, overflow: "hidden", flex: mobile ? "1 1 auto" : undefined }}>
               {["SEMANAL", "MENSAL"].map((t) => (
                 <button key={t} onClick={() => trocarTipo(t)}
-                        style={{ padding: "8px 12px", border: "none", cursor: "pointer", fontSize: 13,
+                        style={{ padding: mobile ? "9px 6px" : "8px 12px", flex: mobile ? 1 : undefined, border: "none", cursor: "pointer", fontSize: 13,
                           background: tipo === t ? cor.destaque : cor.campo, color: tipo === t ? "#fff" : cor.texto, fontWeight: tipo === t ? 700 : 400 }}>
                   {t === "SEMANAL" ? "Semanal" : "Mensal"}
                 </button>
               ))}
             </div>
-            <button style={navBtn} disabled={!periodo} onClick={() => setInicio(moverPeriodo(periodo, -1))}>◀</button>
-            <div style={{ minWidth: 150, textAlign: "center", fontWeight: 600 }}>
-              {periodo ? rotuloPeriodo(periodo) : "—"}
+            <div style={{ display: "flex", alignItems: "center", gap: 8, flexBasis: mobile ? "100%" : undefined }}>
+              <button style={navBtn} disabled={!periodo} onClick={() => setInicio(moverPeriodo(periodo, -1))} aria-label="Período anterior">◀</button>
+              <div style={{ minWidth: mobile ? 0 : 150, flex: mobile ? 1 : undefined, textAlign: "center", fontWeight: 600 }}>
+                {periodo ? rotuloPeriodo(periodo) : "—"}
+              </div>
+              <button style={navBtn} disabled={!periodo} onClick={() => setInicio(moverPeriodo(periodo, 1))} aria-label="Próximo período">▶</button>
+              {inicio && <button style={{ ...navBtn, fontSize: 12, whiteSpace: "nowrap" }} onClick={() => setInicio(null)}>{mobile ? "Último" : "Último fechado"}</button>}
             </div>
-            <button style={navBtn} disabled={!periodo} onClick={() => setInicio(moverPeriodo(periodo, 1))}>▶</button>
-            {inicio && <button style={{ ...navBtn, fontSize: 12 }} onClick={() => setInicio(null)}>Último fechado</button>}
           </div>
         )}
       </div>
 
-      <div style={{ display: "flex", gap: 4, borderBottom: `1px solid ${cor.borda}`, flexWrap: "wrap" }}>
+      <div className="painel-abas" style={{ display: "flex", gap: 4, borderBottom: `1px solid ${cor.borda}`, flexWrap: mobile ? "nowrap" : "wrap",
+                    overflowX: mobile ? "auto" : undefined, margin: mobile ? "0 -14px" : undefined, padding: mobile ? "0 10px" : undefined }}>
         {abas.filter((a) => !a.precisaBase || baseConfigurada).map((a) => (
           <button key={a.id} onClick={() => setAba(a.id)}
-                  style={{ background: "none", border: "none", cursor: "pointer", padding: "10px 14px", fontSize: 14,
+                  style={{ background: "none", border: "none", cursor: "pointer", padding: mobile ? "10px 10px" : "10px 14px", fontSize: 14, whiteSpace: "nowrap", flexShrink: 0,
                     color: aba === a.id ? cor.texto : cor.textoSuave, fontWeight: aba === a.id ? 700 : 400,
                     borderBottom: `2px solid ${aba === a.id ? cor.destaque : "transparent"}` }}>
             {a.rotulo}
           </button>
         ))}
-        {aba === "loja" && (
-          <div style={{ marginLeft: "auto", display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", alignSelf: "center" }}>
-            {selecionadas.length > 1 && selecionadas.map((c) => (
-              <span key={c} style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 12, padding: "3px 8px",
-                                     borderRadius: 999, border: `1px solid ${cor.bordaCampo}`, background: cor.campo }}>
-                {nomeLoja(c)}
-                <button title="Tirar da soma" onClick={() => trocarLojas(selecionadas.filter((x) => x !== c))}
-                        style={{ border: "none", background: "none", cursor: "pointer", color: cor.textoSuave, padding: 0 }}>✕</button>
-              </span>
-            ))}
-            {selecionadas.length <= 1 && (
-              <select value={lojaChave || ""} onChange={(e) => trocarLojas(e.target.value ? [e.target.value] : [])}
-                      style={{ ...campo, maxWidth: 320 }}>
-                <option value="">Escolha a loja...</option>
-                {opcoesLoja.map((l) => <option key={l.chave} value={l.chave}>{l.nome}</option>)}
-              </select>
-            )}
-            {selecionadas.length >= 1 && (
-              <select value="" onChange={(e) => e.target.value && trocarLojas([...selecionadas, e.target.value])}
-                      style={{ ...campo, maxWidth: 220 }} title="Somar outra loja a esta">
-                <option value="">+ somar loja...</option>
-                {opcoesLoja.filter((l) => !selecionadas.includes(l.chave)).map((l) => <option key={l.chave} value={l.chave}>{l.nome}</option>)}
-              </select>
-            )}
-          </div>
-        )}
+        {aba === "loja" && !mobile && seletorLoja}
       </div>
 
+      {aba === "loja" && mobile && seletorLoja}
       {erro && <div style={{ color: cor.ruim, fontSize: 13 }}>{erro}</div>}
       {carregando && <div style={{ color: cor.textoSuave, fontSize: 13 }}>Carregando...</div>}
 
-      {aba === "carteira" && <Carteira dados={carteira} onAbrirLoja={abrirLoja} />}
+      {aba === "carteira" && <Carteira dados={carteira} onAbrirLoja={abrirLoja} mobile={mobile} />}
       {aba === "loja" && (lojaChave
         ? <BoletimLoja dados={loja} onAtualizar={carregarLoja} somenteLeitura={mentorado} />
         : <div style={{ color: cor.textoSuave }}>Escolha uma loja acima, ou clique numa loja na aba Carteira.</div>)}
@@ -213,3 +221,5 @@ const navBtn = {
   padding: "7px 10px",
   cursor: "pointer",
 };
+
+const filtrosMobile = { display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", width: "100%" };

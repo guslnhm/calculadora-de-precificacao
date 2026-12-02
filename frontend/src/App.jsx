@@ -108,6 +108,8 @@ import AcessosPage from "./pages/AcessosPage";
 import ConvitePage from "./pages/ConvitePage";
 import NovaSenhaPage from "./pages/NovaSenhaPage";
 import TrocarSenha from "./components/acesso/TrocarSenha";
+import NavMobile from "./components/NavMobile";
+import useMobile from "./hooks/useMobile";
 import { authApi, limparSessao } from "./services/api";
 import logoBranco from "./assets/rizq_logo_branco.png";
 
@@ -174,6 +176,29 @@ function AreaLogada({ onSair }) {
   }
 
   const senhaObrigatoria = !!eu?.trocarSenha;
+  const mobile = useMobile();
+
+  if (mobile) {
+    return (
+      <div style={styles.container}>
+        {(trocandoSenha || senhaObrigatoria) && (
+          <TrocarSenha obrigatoria={senhaObrigatoria} onFechar={(trocou) => {
+            setTrocandoSenha(false);
+            if (trocou) setEu((e) => ({ ...e, trocarSenha: false }));
+          }} />
+        )}
+        <NavMobile
+          links={mentorado ? [] : LINKS}
+          area={mentorado ? "Painel de resultados" : "Consultoria"}
+          usuarioNome={usuarioNome}
+          onTrocarSenha={() => setTrocandoSenha(true)}
+          onSair={handleLogout}
+        >
+          {rotas(mentorado)}
+        </NavMobile>
+      </div>
+    );
+  }
 
   return (
     <div style={styles.container}>
@@ -200,17 +225,7 @@ function AreaLogada({ onSair }) {
 
           {!mentorado && (
             <nav style={styles.nav}>
-              <NavLink to="/painel">Painel</NavLink>
-              <NavLink to="/">Lojas</NavLink>
-              <NavLink to="/itens">Itens</NavLink>
-              <NavLink to="/simulacao">Calculadora iFood</NavLink>
-              <NavLink to="/simulacao-reversa">Calculadora Reversa iFood</NavLink>
-              <NavLink to="/simulacao-99">Calculadora 99Food</NavLink>
-              <NavLink to="/loja-ifood">Loja iFood</NavLink>
-              <NavLink to="/monitor">Monitor iFood</NavLink>
-              <NavLink to="/cardapio">Cardápio iFood</NavLink>
-              <NavLink to="/reajuste">Reajuste iFood</NavLink>
-              <NavLink to="/acessos">Acessos</NavLink>
+              {LINKS.map((l) => <NavLink key={l.to} to={l.to}>{l.rotulo}</NavLink>)}
             </nav>
           )}
         </div>
@@ -218,33 +233,52 @@ function AreaLogada({ onSair }) {
 
       <main style={styles.main}>
         <div style={styles.mainInner}>
-          {mentorado ? (
-            <Routes>
-              <Route path="/painel" element={<PainelPage mentorado />} />
-              <Route path="*" element={<Navigate to="/painel" replace />} />
-            </Routes>
-          ) : (
-            <Routes>
-              <Route path="/" element={<LojasPage />} />
-              <Route path="/itens" element={<ItensPage />} />
-              <Route path="/simulacao" element={<SimulacaoPage />} />
-              <Route path="/simulacao-reversa" element={<SimulacaoReversaPage />} />
-              <Route
-                path="/simulacao-99"
-                element={<Simulacao99Page />}
-              />
-              <Route path="/painel" element={<PainelPage />} />
-              <Route path="/monitor" element={<MonitorPage />} />
-              <Route path="/loja-ifood" element={<LojaIfoodPage />} />
-              <Route path="/cardapio" element={<CardapioPage />} />
-              <Route path="/reajuste" element={<ReajustePage />} />
-              <Route path="/acessos" element={<AcessosPage />} />
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
-          )}
+          {rotas(mentorado)}
         </div>
       </main>
     </div>
+  );
+}
+
+/** Links do menu da equipe (no celular: barra de baixo + "Mais"). */
+const LINKS = [
+  { to: "/painel", rotulo: "Painel", curto: "Painel", icone: "painel", principal: true },
+  { to: "/", rotulo: "Lojas", curto: "Lojas", icone: "lojas", principal: true },
+  { to: "/itens", rotulo: "Itens" },
+  { to: "/simulacao", rotulo: "Calculadora iFood", curto: "Calcular", icone: "calc", principal: true },
+  { to: "/simulacao-reversa", rotulo: "Calculadora Reversa iFood" },
+  { to: "/simulacao-99", rotulo: "Calculadora 99Food" },
+  { to: "/loja-ifood", rotulo: "Loja iFood" },
+  { to: "/monitor", rotulo: "Monitor iFood", curto: "Monitor", icone: "monitor", principal: true },
+  { to: "/cardapio", rotulo: "Cardápio iFood" },
+  { to: "/reajuste", rotulo: "Reajuste iFood" },
+  { to: "/acessos", rotulo: "Acessos" },
+];
+
+function rotas(mentorado) {
+  if (mentorado) {
+    return (
+      <Routes>
+        <Route path="/painel" element={<PainelPage mentorado />} />
+        <Route path="*" element={<Navigate to="/painel" replace />} />
+      </Routes>
+    );
+  }
+  return (
+    <Routes>
+      <Route path="/" element={<LojasPage />} />
+      <Route path="/itens" element={<ItensPage />} />
+      <Route path="/simulacao" element={<SimulacaoPage />} />
+      <Route path="/simulacao-reversa" element={<SimulacaoReversaPage />} />
+      <Route path="/simulacao-99" element={<Simulacao99Page />} />
+      <Route path="/painel" element={<PainelPage />} />
+      <Route path="/monitor" element={<MonitorPage />} />
+      <Route path="/loja-ifood" element={<LojaIfoodPage />} />
+      <Route path="/cardapio" element={<CardapioPage />} />
+      <Route path="/reajuste" element={<ReajustePage />} />
+      <Route path="/acessos" element={<AcessosPage />} />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
   );
 }
 

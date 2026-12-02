@@ -74,7 +74,7 @@ const styles = {
     position: "fixed",
     left: 12,
     right: 12,
-    bottom: "calc(12px + env(safe-area-inset-bottom))",
+    bottom: "calc(12px + env(safe-area-inset-bottom) + var(--barra-app, 0px))",
     maxWidth: 520,
     margin: "0 auto",
     display: "flex",
