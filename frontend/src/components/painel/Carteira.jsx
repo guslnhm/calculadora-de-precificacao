@@ -56,7 +56,7 @@ function Destaques({ titulo, linhas, valor, cor: c, onAbrir }) {
   );
 }
 
-export default function Carteira({ dados, onAbrirLoja }) {
+export default function Carteira({ dados, onAbrirLoja, mobile = false }) {
   const [busca, setBusca] = useState("");
   const [ordem, setOrdem] = useState({ id: "faturamento", desc: true });
 
@@ -105,10 +105,20 @@ export default function Carteira({ dados, onAbrirLoja }) {
 
       <div style={caixa}>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 12, alignItems: "center" }}>
-          <input placeholder="Buscar loja..." value={busca} onChange={(e) => setBusca(e.target.value)} style={campo} />
-          <span style={{ color: cor.textoSuave, fontSize: 12, marginLeft: "auto" }}>{linhas.length} loja(s) · clique numa loja para ver o boletim</span>
+          <input placeholder="Buscar loja..." value={busca} onChange={(e) => setBusca(e.target.value)}
+                 style={{ ...campo, flex: mobile ? "1 1 100%" : undefined }} />
+          {mobile && (
+            <select value={`${ordem.id}:${ordem.desc ? "d" : "a"}`} style={{ ...campo, flex: 1 }} aria-label="Ordenar por"
+                    onChange={(e) => { const [id, d] = e.target.value.split(":"); setOrdem({ id, desc: d === "d" }); }}>
+              {ORDENS_MOBILE.map((o) => <option key={o.v} value={o.v}>{o.rotulo}</option>)}
+            </select>
+          )}
+          <span style={{ color: cor.textoSuave, fontSize: 12, marginLeft: "auto" }}>
+            {linhas.length} loja(s){mobile ? "" : " · clique numa loja para ver o boletim"}
+          </span>
         </div>
-        <div style={{ overflowX: "auto" }}>
+        {mobile && <ListaMobile linhas={linhas} onAbrirLoja={onAbrirLoja} />}
+        <div style={{ overflowX: "auto", display: mobile ? "none" : undefined }}>
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
             <thead>
               <tr>
@@ -164,3 +174,51 @@ export default function Carteira({ dados, onAbrirLoja }) {
 }
 
 const td = { border: "none", padding: "8px 10px", textAlign: "right", whiteSpace: "nowrap" };
+
+const ORDENS_MOBILE = [
+  { v: "faturamento:d", rotulo: "Maior faturamento" },
+  { v: "vFat:a", rotulo: "Maior queda" },
+  { v: "vFat:d", rotulo: "Maior alta" },
+  { v: "pedidos:d", rotulo: "Mais pedidos" },
+  { v: "conversao:a", rotulo: "Menor conversão" },
+  { v: "perda:d", rotulo: "Mais vendas perdidas" },
+  { v: "nome:a", rotulo: "Nome (A–Z)" },
+];
+
+/** No celular, cada loja vira um cartão: nome e faturamento em destaque, o resto numa linha abaixo. */
+function ListaMobile({ linhas, onAbrirLoja }) {
+  if (linhas.length === 0) {
+    return <div style={{ padding: 20, textAlign: "center", color: cor.textoSuave }}>Sem dados neste período.</div>;
+  }
+  return (
+    <div style={{ display: "grid", margin: "0 -4px" }}>
+      {linhas.map((l) => {
+        const a = l.atual || {};
+        const vf = variacao(l.variacao?.faturamento);
+        const extras = [
+          a.pedidos != null && `${inteiro(a.pedidos)} ped.`,
+          a.ticket != null && `ticket ${reais(a.ticket)}`,
+          a.conversao != null && `conv. ${percentual(a.conversao)}`,
+        ].filter(Boolean);
+        const perda = Number(a.perdaEstimada) > 0;
+        return (
+          <button key={l.chave} onClick={() => onAbrirLoja(l)}
+                  style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: "4px 12px", alignItems: "center",
+                           textAlign: "left", width: "100%", background: "none", border: "none", borderTop: `1px solid ${cor.grade}`,
+                           padding: "12px 4px", cursor: "pointer", color: cor.texto }}>
+            <span style={{ fontWeight: 600, fontSize: 14, lineHeight: 1.3, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
+              {l.nome}
+            </span>
+            <span style={{ textAlign: "right", fontWeight: 600, fontSize: 15, whiteSpace: "nowrap" }}>{reaisCurto(a.faturamento)}</span>
+            <span style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", fontSize: 12, color: cor.textoSuave }}>
+              {(l.plataformas || []).map((p) => <span key={p} style={seloPlataforma(p)}>{nomePlataforma(p)}</span>)}
+              {extras.join(" · ")}
+              {perda && <span style={{ color: cor.ruim }}>· perda {reaisCurto(a.perdaEstimada)}</span>}
+            </span>
+            <span style={{ textAlign: "right", fontSize: 12, fontWeight: 600, color: vf.cor, whiteSpace: "nowrap" }}>{vf.texto}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
