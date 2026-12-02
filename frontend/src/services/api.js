@@ -561,7 +561,10 @@ export async function baixarPlanilhaCustos(lojaId, nomeArquivo) {
 }
 
 export const painelApi = {
-  carteira: (tipo, inicio, plataforma) => requisicao("GET", `/painel/carteira${query({ tipo, inicio, plataforma })}`),
+  carteira: (tipo, inicio, plataforma, inativas) =>
+    requisicao("GET", `/painel/carteira${query({ tipo, inicio, plataforma, inativas: inativas ? "true" : undefined })}`),
+  lojasInativas: () => requisicao("GET", "/painel/lojas-inativas"),
+  marcarInativas: (chaves, inativa) => requisicao("POST", "/painel/lojas-inativas", { chaves, inativa }),
   loja: (chave, tipo, inicio, quantos, plataforma) =>
     requisicao("GET", `/painel/loja${query({ chave, tipo, inicio, quantos, plataforma })}`),
   salvarManual: (dados) => requisicao("PUT", "/painel/manual", dados),

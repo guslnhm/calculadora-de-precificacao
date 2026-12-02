@@ -71,9 +71,34 @@ public class PainelController {
     public PainelService.Carteira carteira(@RequestParam(defaultValue = "SEMANAL") String tipo,
                                            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate inicio,
                                            @RequestParam(defaultValue = "TODAS") String plataforma,
+                                           @RequestParam(defaultValue = "false") boolean inativas,
                                            HttpServletRequest http) {
         Sessao s = Sessao.de(http);
-        return painel.carteira(tipo, inicio, s != null && s.mentorado() ? s.lojas() : null, plataforma);
+        return painel.carteira(tipo, inicio, s != null && s.mentorado() ? s.lojas() : null, plataforma, inativas);
+    }
+
+    public record InativasRequest(List<String> chaves, boolean inativa) {
+    }
+
+    /** Lojas desativadas (não atendidas mais): só a equipe (o filtro de acesso barra o mentorado). */
+    @GetMapping("/lojas-inativas")
+    public Map<String, Object> lojasInativas() {
+        return Map.of("chaves", repo.lojasInativas());
+    }
+
+    @PostMapping("/lojas-inativas")
+    public Map<String, Object> marcarInativas(@RequestBody InativasRequest req, HttpServletRequest http) {
+        if (req.chaves() == null || req.chaves().isEmpty() || req.chaves().size() > 200) {
+            throw new IllegalArgumentException("Informe as lojas");
+        }
+        Sessao s = Sessao.de(http);
+        Object usuario = s != null ? s.nome() : http.getAttribute("usuarioNome");
+        for (String c : req.chaves()) {
+            if (c != null && !c.isBlank() && c.length() <= 80 && !c.contains(",")) {
+                repo.marcarInativa(c.strip(), req.inativa(), usuario == null ? null : usuario.toString());
+            }
+        }
+        return Map.of("ok", true);
     }
 
     @GetMapping("/loja")

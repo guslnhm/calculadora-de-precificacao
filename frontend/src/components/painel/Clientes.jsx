@@ -1,21 +1,46 @@
-import { useState } from "react";
-import { clientesApi } from "../../services/api";
+import { useCallback, useEffect, useState } from "react";
+import { clientesApi, painelApi } from "../../services/api";
 import { botao, caixa, campo, cor } from "./fmt";
 import { ListaMarcavel } from "./SeletorLojas";
 
 /** Cadastro de clientes (donos) e das lojas de cada um, para filtrar e somar no painel. */
-export default function Clientes({ clientes, lojas, onMudou }) {
+export default function Clientes({ clientes, lojas: lojasAtivas, onMudou }) {
   const [editando, setEditando] = useState(null); // { id?, nome, chaves }
   const [apagando, setApagando] = useState(null);
   const [msg, setMsg] = useState("");
   const [ocupado, setOcupado] = useState(false);
+  // todas as lojas, inclusive as desativadas (a carteira normal esconde estas)
+  const [todas, setTodas] = useState(null);
+  const [inativas, setInativas] = useState(new Set());
+  const [buscaLoja, setBuscaLoja] = useState("");
+
+  const carregarLojas = useCallback(async () => {
+    try {
+      const [c, i] = await Promise.all([painelApi.carteira("MENSAL", null, "TODAS", true), painelApi.lojasInativas()]);
+      setTodas((c?.linhas || []).slice().sort((a, b) => (a.nome || "").localeCompare(b.nome || "")));
+      setInativas(new Set(i?.chaves || []));
+    } catch (e) {
+      setMsg(e.message);
+    }
+  }, []);
+
+  useEffect(() => {
+    carregarLojas();
+  }, [carregarLojas]);
 
   if (!clientes) return <div style={{ color: cor.textoSuave }}>Carregando clientes...</div>;
+  const lojas = todas || lojasAtivas;
+
+  async function ativar(chaves, inativa, rotulo) {
+    const ok = await executar(() => painelApi.marcarInativas(chaves, inativa),
+      inativa ? `${rotulo} desativada(s): saem da carteira e do boletim.` : `${rotulo} reativada(s).`);
+    if (ok) carregarLojas();
+  }
 
   const nomeLoja = (c) => lojas.find((l) => l.chave === c)?.nome;
   const donoPorChave = new Map();
   clientes.forEach((c) => c.chaves.forEach((k) => donoPorChave.set(k, c)));
-  const semCliente = lojas.filter((l) => !donoPorChave.has(l.chave));
+  const semCliente = lojas.filter((l) => !donoPorChave.has(l.chave) && !inativas.has(l.chave));
 
   async function executar(acao, sucesso) {
     setOcupado(true);
@@ -101,8 +126,9 @@ export default function Clientes({ clientes, lojas, onMudou }) {
             <div style={{ display: "grid", gap: 2, fontSize: 13 }}>
               {c.chaves.length === 0 && <span style={{ color: cor.textoSuave }}>Nenhuma loja ligada.</span>}
               {c.chaves.map((k) => (
-                <span key={k} style={{ overflowWrap: "anywhere", color: nomeLoja(k) ? cor.texto : cor.textoSuave }}>
-                  • {nomeLoja(k) || `${k} (sem dados no período)`}
+                <span key={k} style={{ overflowWrap: "anywhere", color: nomeLoja(k) && !inativas.has(k) ? cor.texto : cor.textoSuave,
+                                       textDecoration: inativas.has(k) ? "line-through" : undefined }}>
+                  • {nomeLoja(k) || `${k} (sem dados no período)`}{inativas.has(k) ? " (desativada)" : ""}
                 </span>
               ))}
             </div>
@@ -113,13 +139,49 @@ export default function Clientes({ clientes, lojas, onMudou }) {
                 <button style={{ ...botao, background: "none", color: cor.texto, padding: "5px 10px" }} onClick={() => setApagando(null)}>Não</button>
               </div>
             ) : (
-              <div style={{ display: "flex", gap: 12, fontSize: 13 }}>
+              <div style={{ display: "flex", gap: 12, fontSize: 13, flexWrap: "wrap" }}>
                 <button style={link} onClick={() => setEditando({ id: c.id, nome: c.nome, nomeOriginal: c.nome, chaves: [...c.chaves] })}>Editar</button>
+                {c.chaves.length > 0 && (c.chaves.every((k) => inativas.has(k))
+                  ? <button style={link} disabled={ocupado} onClick={() => ativar(c.chaves, false, `As lojas de ${c.nome}`)}>Reativar lojas</button>
+                  : <button style={{ ...link, color: cor.textoSuave }} disabled={ocupado} onClick={() => ativar(c.chaves, true, `As lojas de ${c.nome}`)}>Desativar lojas</button>)}
                 <button style={{ ...link, color: cor.ruim }} onClick={() => setApagando(c.id)}>Apagar</button>
               </div>
             )}
           </div>
         ))}
+      </div>
+
+      <div style={caixa}>
+        <div style={{ display: "flex", gap: 10, alignItems: "baseline", flexWrap: "wrap", marginBottom: 8 }}>
+          <div style={{ fontWeight: 700 }}>Lojas atendidas</div>
+          <div style={{ fontSize: 12, color: cor.textoSuave }}>
+            desative as lojas que não atendemos mais: elas saem da carteira e do boletim (os dados ficam guardados) · {inativas.size} desativada(s)
+          </div>
+        </div>
+        <input placeholder="Buscar loja..." value={buscaLoja} onChange={(e) => setBuscaLoja(e.target.value)}
+               style={{ ...campo, width: "100%", maxWidth: 360, marginBottom: 8 }} />
+        <div style={{ maxHeight: 360, overflowY: "auto", border: `1px solid ${cor.borda}`, borderRadius: 8 }}>
+          {lojas
+            .filter((l) => !buscaLoja.trim() || (l.nome || "").toLowerCase().includes(buscaLoja.trim().toLowerCase()))
+            .sort((a, b) => Number(inativas.has(b.chave)) - Number(inativas.has(a.chave)))
+            .map((l) => {
+              const off = inativas.has(l.chave);
+              return (
+                <div key={l.chave} style={{ display: "flex", gap: 10, alignItems: "center", padding: "8px 10px", borderTop: `1px solid ${cor.grade}`,
+                                            fontSize: 13, background: off ? cor.campo : undefined }}>
+                  <span style={{ flex: 1, minWidth: 0, overflowWrap: "anywhere", color: off ? cor.textoSuave : cor.texto }}>
+                    {l.nome}
+                    {donoPorChave.get(l.chave) && <span style={{ fontSize: 11, color: cor.textoSuave }}> · {donoPorChave.get(l.chave).nome}</span>}
+                  </span>
+                  {off && <span style={{ fontSize: 11, color: cor.ruim, whiteSpace: "nowrap" }}>desativada</span>}
+                  <button style={{ ...link, color: off ? cor.destaque : cor.textoSuave, whiteSpace: "nowrap" }} disabled={ocupado}
+                          onClick={() => ativar([l.chave], !off, `"${l.nome}"`)}>
+                    {off ? "Reativar" : "Desativar"}
+                  </button>
+                </div>
+              );
+            })}
+        </div>
       </div>
 
       {semCliente.length > 0 && (

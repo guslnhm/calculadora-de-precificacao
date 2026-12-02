@@ -449,6 +449,20 @@ public class PainelRepository {
 
     // ----------------------------------------------------------------- lojas
 
+    /** Lojas desativadas (não atendidas mais): ficam fora da carteira da equipe. */
+    public java.util.Set<String> lojasInativas() {
+        return new java.util.HashSet<>(jdbc.queryForList("SELECT chave FROM painel_loja_inativa", String.class));
+    }
+
+    public void marcarInativa(String chave, boolean inativa, String usuario) {
+        if (inativa) {
+            jdbc.update("INSERT INTO painel_loja_inativa (chave, desativada_por) VALUES (?, ?) ON CONFLICT (chave) DO NOTHING",
+                    chave, usuario);
+        } else {
+            jdbc.update("DELETE FROM painel_loja_inativa WHERE chave = ?", chave);
+        }
+    }
+
     public Map<String, String> nomesLojas() {
         Map<String, String> out = new HashMap<>();
         jdbc.query("SELECT merchant_id, nome FROM ifood_merchant", rs -> {
