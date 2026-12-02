@@ -56,14 +56,19 @@ function Destaques({ titulo, linhas, valor, cor: c, onAbrir }) {
   );
 }
 
-export default function Carteira({ dados, onAbrirLoja, mobile = false }) {
+export default function Carteira({ dados, onAbrirLoja, mobile = false, clientes, clienteId, onCliente }) {
   const [busca, setBusca] = useState("");
   const [ordem, setOrdem] = useState({ id: "faturamento", desc: true });
+  const cliente = clientes?.find((c) => String(c.id) === String(clienteId)) || null;
+  const doCliente = useMemo(
+    () => (dados?.linhas || []).filter((l) => !cliente || cliente.chaves.includes(l.chave)),
+    [dados, cliente],
+  );
 
   const linhas = useMemo(() => {
     const t = busca.trim().toLowerCase();
     const col = COLUNAS.find((c) => c.id === ordem.id);
-    return (dados?.linhas || [])
+    return doCliente
       .filter((l) => !t || (l.nome || "").toLowerCase().includes(t))
       .sort((a, b) => {
         const va = col.valor(a);
@@ -74,16 +79,16 @@ export default function Carteira({ dados, onAbrirLoja, mobile = false }) {
         const r = col.num ? Number(va) - Number(vb) : String(va).localeCompare(String(vb));
         return ordem.desc ? -r : r;
       });
-  }, [dados, busca, ordem]);
+  }, [doCliente, busca, ordem]);
 
   if (!dados) return null;
-  const t = dados.totais || {};
-  const comDados = (dados.linhas || []).filter((l) => l.atual?.faturamento != null && l.anterior?.faturamento != null);
+  const t = cliente ? somarTotais(doCliente) : dados.totais || {};
+  const comDados = doCliente.filter((l) => l.atual?.faturamento != null && l.anterior?.faturamento != null);
   const quedas = [...comDados].filter((l) => Number(l.variacao?.faturamento) < 0)
     .sort((a, b) => a.variacao.faturamento - b.variacao.faturamento).slice(0, 5);
   const altas = [...comDados].filter((l) => Number(l.variacao?.faturamento) > 0)
     .sort((a, b) => b.variacao.faturamento - a.variacao.faturamento).slice(0, 5);
-  const fechadas = (dados.linhas || []).filter((l) => Number(l.atual?.perdaEstimada) > 0)
+  const fechadas = doCliente.filter((l) => Number(l.atual?.perdaEstimada) > 0)
     .sort((a, b) => b.atual.perdaEstimada - a.atual.perdaEstimada).slice(0, 5);
 
   return (
@@ -105,6 +110,13 @@ export default function Carteira({ dados, onAbrirLoja, mobile = false }) {
 
       <div style={caixa}>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginBottom: 12, alignItems: "center" }}>
+          {clientes && clientes.length > 0 && (
+            <select value={clienteId || ""} onChange={(e) => onCliente(e.target.value)} aria-label="Cliente"
+                    style={{ ...campo, flex: mobile ? "1 1 100%" : undefined, fontWeight: cliente ? 600 : 400 }}>
+              <option value="">Todos os clientes</option>
+              {clientes.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+            </select>
+          )}
           <input placeholder="Buscar loja..." value={busca} onChange={(e) => setBusca(e.target.value)}
                  style={{ ...campo, flex: mobile ? "1 1 100%" : undefined }} />
           {mobile && (
@@ -174,6 +186,32 @@ export default function Carteira({ dados, onAbrirLoja, mobile = false }) {
 }
 
 const td = { border: "none", padding: "8px 10px", textAlign: "right", whiteSpace: "nowrap" };
+
+const num = (v) => (v == null || Number.isNaN(Number(v)) ? 0 : Number(v));
+const pct = (a, b) => (b ? Math.round((a / b - 1) * 1000) / 10 : null);
+
+/** Totais da carteira filtrada por cliente (o servidor manda os totais da carteira toda). */
+function somarTotais(linhas) {
+  const s = (f) => linhas.reduce((acc, l) => acc + num(f(l)), 0);
+  const fat = s((l) => l.atual?.faturamento);
+  const ped = s((l) => l.atual?.pedidos);
+  const comAnterior = linhas.filter((l) => l.anterior?.faturamento != null);
+  const fatAntes = comAnterior.reduce((acc, l) => acc + num(l.anterior.faturamento), 0);
+  const fatAgora = comAnterior.reduce((acc, l) => acc + num(l.atual?.faturamento), 0);
+  const pedAntes = comAnterior.reduce((acc, l) => acc + num(l.anterior?.pedidos), 0);
+  const pedAgora = comAnterior.reduce((acc, l) => acc + num(l.atual?.pedidos), 0);
+  return {
+    faturamento: fat,
+    pedidos: ped,
+    ticket: ped ? fat / ped : null,
+    cancelamentos: s((l) => l.atual?.cancelamentos),
+    perdaEstimada: s((l) => l.atual?.perdaEstimada),
+    minutosFechada: s((l) => l.atual?.minutosFechada),
+    lojas: linhas.filter((l) => l.atual?.faturamento != null).length,
+    variacaoFaturamento: pct(fatAgora, fatAntes),
+    variacaoPedidos: pct(pedAgora, pedAntes),
+  };
+}
 
 const ORDENS_MOBILE = [
   { v: "faturamento:d", rotulo: "Maior faturamento" },

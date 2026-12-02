@@ -575,6 +575,15 @@ export const painelApi = {
   enviarRelatorio: (arquivo) => enviarArquivo("/painel/base/relatorio", arquivo),
 };
 
+// Clientes (donos) e as lojas de cada um
+export const clientesApi = {
+  listar: () => requisicao("GET", "/painel/clientes"),
+  criar: (nome, chaves) => requisicao("POST", "/painel/clientes", { nome, chaves }),
+  atualizar: (id, dados) => requisicao("PUT", `/painel/clientes/${id}`, dados),
+  apagar: (id) => requisicao("DELETE", `/painel/clientes/${id}`),
+  importarBi: () => requisicao("POST", "/painel/clientes/importar-bi"),
+};
+
 // Base histórica (banco "pedidos")
 export const baseApi = {
   status: () => requisicao("GET", "/painel/base/status"),

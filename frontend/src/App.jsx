@@ -92,7 +92,7 @@ const styles = {
 };*/
 
 import { useEffect, useState } from "react";
-import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import LojasPage from "./pages/LojasPage";
 import ItensPage from "./pages/ItensPage";
 import SimulacaoPage from "./pages/SimulacaoPage";
@@ -109,26 +109,10 @@ import ConvitePage from "./pages/ConvitePage";
 import NovaSenhaPage from "./pages/NovaSenhaPage";
 import TrocarSenha from "./components/acesso/TrocarSenha";
 import NavMobile from "./components/NavMobile";
+import NavWeb from "./components/NavWeb";
 import useMobile from "./hooks/useMobile";
 import { authApi, limparSessao } from "./services/api";
-import logoBranco from "./assets/rizq_logo_branco.png";
 
-function NavLink({ to, children }) {
-  const location = useLocation();
-  const ativo = location.pathname === to;
-
-  return (
-    <Link
-      to={to}
-      style={{
-        ...styles.link,
-        ...(ativo ? styles.linkAtivo : {}),
-      }}
-    >
-      {children}
-    </Link>
-  );
-}
 
 export default function App() {
   const location = useLocation();
@@ -208,28 +192,13 @@ function AreaLogada({ onSair }) {
           if (trocou) setEu((e) => ({ ...e, trocarSenha: false }));
         }} />
       )}
-      <header style={styles.header}>
-        <div style={styles.headerInner}>
-          <div style={styles.topoHeader}>
-            <div style={styles.marca}>
-              <img src={logoBranco} alt="RIZQ" style={styles.logo} />
-              <span style={styles.separador} aria-hidden="true" />
-              <span style={styles.area}>{mentorado ? "Painel de resultados" : "Consultoria"}</span>
-            </div>
-            <div style={styles.usuarioBox}>
-              <span>{usuarioNome}</span>
-              <button style={styles.botaoTopo} onClick={() => setTrocandoSenha(true)}>Trocar senha</button>
-              <button style={styles.botaoTopo} onClick={handleLogout}>Sair</button>
-            </div>
-          </div>
-
-          {!mentorado && (
-            <nav style={styles.nav}>
-              {LINKS.map((l) => <NavLink key={l.to} to={l.to}>{l.rotulo}</NavLink>)}
-            </nav>
-          )}
-        </div>
-      </header>
+      <NavWeb
+        links={mentorado ? [] : LINKS}
+        area={mentorado ? "Painel de resultados" : "Consultoria"}
+        usuarioNome={usuarioNome}
+        onTrocarSenha={() => setTrocandoSenha(true)}
+        onSair={handleLogout}
+      />
 
       <main style={styles.main}>
         <div style={styles.mainInner}>
@@ -243,17 +212,17 @@ function AreaLogada({ onSair }) {
 /** Links do menu da equipe (no celular: barra de baixo + "Mais"). */
 const LINKS = [
   { to: "/painel", rotulo: "Painel", curto: "Painel", icone: "painel", principal: true },
-  { to: "/", rotulo: "Lojas", curto: "Lojas", icone: "lojas", principal: true },
-  { to: "/itens", rotulo: "Itens" },
-  { to: "/simulacao", rotulo: "Calculadora iFood", curto: "Calcular", icone: "calc", principal: true },
-  { to: "/simulacao-reversa", rotulo: "Calculadora Reversa iFood" },
-  { to: "/simulacao-99", rotulo: "Calculadora 99Food" },
-  { to: "/loja-ifood", rotulo: "Loja iFood" },
-  { to: "/monitor", rotulo: "Monitor iFood", curto: "Monitor", icone: "monitor", principal: true },
-  { to: "/cardapio", rotulo: "Cardápio iFood" },
-  { to: "/reajuste", rotulo: "Reajuste iFood" },
+  { to: "/", rotulo: "Lojas", curto: "Lojas", icone: "lojas", principal: true, grupo: "Lojas" },
+  { to: "/itens", rotulo: "Itens", grupo: "Lojas" },
+  { to: "/simulacao", rotulo: "Calculadora iFood", curto: "Calcular", icone: "calc", principal: true, grupo: "Calculadoras" },
+  { to: "/simulacao-reversa", rotulo: "Calculadora Reversa iFood", grupo: "Calculadoras" },
+  { to: "/simulacao-99", rotulo: "Calculadora 99Food", grupo: "Calculadoras" },
+  { to: "/loja-ifood", rotulo: "Loja iFood", grupo: "iFood" },
+  { to: "/monitor", rotulo: "Monitor iFood", curto: "Monitor", icone: "monitor", principal: true, grupo: "iFood" },
+  { to: "/cardapio", rotulo: "Cardápio iFood", grupo: "iFood" },
+  { to: "/reajuste", rotulo: "Reajuste iFood", grupo: "iFood" },
   { to: "/acessos", rotulo: "Acessos" },
-];
+]
 
 function rotas(mentorado) {
   if (mentorado) {
@@ -286,77 +255,6 @@ const styles = {
   container: {
     minHeight: "100vh",
     backgroundColor: "#F6F3EF",
-  },
-  header: {
-    backgroundColor: "#509AD1",
-    color: "#FFFFFF",
-    padding: "14px 24px 0",
-  },
-  headerInner: {
-    maxWidth: "1100px",
-    margin: "0 auto",
-  },
-  topoHeader: {
-    display: "flex",
-    justifyContent: "space-between",
-    alignItems: "center",
-    gap: "14px",
-    flexWrap: "wrap",
-    paddingBottom: "12px",
-  },
-  marca: {
-    display: "flex",
-    alignItems: "center",
-    gap: "14px",
-  },
-  logo: {
-    height: "26px",
-    width: "auto",
-    display: "block",
-  },
-  separador: {
-    width: "1px",
-    height: "22px",
-    background: "rgba(255, 255, 255, 0.45)",
-  },
-  area: {
-    fontSize: "15px",
-    fontWeight: 300,
-  },
-  usuarioBox: {
-    display: "flex",
-    alignItems: "center",
-    gap: "8px",
-    flexWrap: "wrap",
-    fontSize: "14px",
-  },
-  botaoTopo: {
-    background: "rgba(255, 255, 255, 0.16)",
-    border: "1px solid rgba(255, 255, 255, 0.45)",
-    color: "#FFFFFF",
-    borderRadius: "8px",
-    padding: "6px 10px",
-    cursor: "pointer",
-    fontSize: "13px",
-  },
-  nav: {
-    display: "flex",
-    gap: "2px",
-    flexWrap: "wrap",
-  },
-  link: {
-    color: "rgba(255, 255, 255, 0.9)",
-    textDecoration: "none",
-    padding: "10px 12px 12px",
-    borderRadius: "10px 10px 0 0",
-    backgroundColor: "transparent",
-    fontSize: "14px",
-    whiteSpace: "nowrap",
-  },
-  linkAtivo: {
-    backgroundColor: "#F6F3EF",
-    color: "#2D73AC",
-    fontWeight: 600,
   },
   main: {
     padding: "24px",

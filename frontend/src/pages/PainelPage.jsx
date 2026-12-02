@@ -7,7 +7,9 @@ import Lancamentos from "../components/painel/Lancamentos";
 import LancamentosBase from "../components/painel/LancamentosBase";
 import ConsultaBase from "../components/painel/ConsultaBase";
 import Food99 from "../components/painel/Food99";
-import { baseApi } from "../services/api";
+import Clientes from "../components/painel/Clientes";
+import SeletorLojas from "../components/painel/SeletorLojas";
+import { baseApi, clientesApi } from "../services/api";
 import { campo, cor, moverPeriodo, PLATAFORMAS, rotuloPeriodo } from "../components/painel/fmt";
 import useMobile from "../hooks/useMobile";
 
@@ -18,6 +20,7 @@ const ABAS = [
   { id: "coleta", rotulo: "Dados e coleta" },
   { id: "sql", rotulo: "Consultas SQL", precisaBase: true },
   { id: "99food", rotulo: "99Food" },
+  { id: "clientes", rotulo: "Clientes" },
 ];
 
 const ABAS_MENTORADO = ["carteira", "loja"];
@@ -38,6 +41,17 @@ export default function PainelPage({ mentorado = false }) {
   const jaAbriuSozinho = useRef(false);
   const [baseConfigurada, setBaseConfigurada] = useState(false);
   const mobile = useMobile();
+  const [clientes, setClientes] = useState(null);
+  const [clienteId, setClienteId] = useState("");
+
+  const carregarClientes = useCallback(() => {
+    if (mentorado) return;
+    clientesApi.listar().then((r) => setClientes(r.clientes || [])).catch(() => setClientes([]));
+  }, [mentorado]);
+
+  useEffect(() => {
+    carregarClientes();
+  }, [carregarClientes]);
 
   useEffect(() => {
     if (mentorado) return;
@@ -86,7 +100,7 @@ export default function PainelPage({ mentorado = false }) {
   }, [aba, carregarLoja]);
 
   useEffect(() => {
-    if (aba === "loja" && !carteira) carregarCarteira();
+    if ((aba === "loja" || aba === "clientes") && !carteira) carregarCarteira();
   }, [aba, carteira, carregarCarteira]);
 
   const periodo = (aba === "loja" ? loja?.periodo : carteira?.periodo) || null;
@@ -105,37 +119,14 @@ export default function PainelPage({ mentorado = false }) {
   const opcoesLoja = (carteira?.linhas || []).slice().sort((a, b) => (a.nome || "").localeCompare(b.nome || ""));
   // várias lojas somadas: a chave vira "a,b,c"
   const selecionadas = lojaChave ? lojaChave.split(",").filter(Boolean) : [];
-  const nomeLoja = (c) => opcoesLoja.find((l) => l.chave === c)?.nome || c;
   function trocarLojas(lista) {
     setLojaChave(lista.length ? lista.join(",") : null);
     setLoja(null);
   }
 
   const seletorLoja = (
-    <div style={mobile ? { display: "grid", gap: 8 } : { marginLeft: "auto", display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap", alignSelf: "center" }}>
-      {selecionadas.length > 1 && selecionadas.map((c) => (
-        <span key={c} style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: 12, padding: "3px 8px",
-                               borderRadius: 999, border: `1px solid ${cor.bordaCampo}`, background: cor.campo, justifySelf: "start" }}>
-          {nomeLoja(c)}
-          <button title="Tirar da soma" onClick={() => trocarLojas(selecionadas.filter((x) => x !== c))}
-                  style={{ border: "none", background: "none", cursor: "pointer", color: cor.textoSuave, padding: 0 }}>✕</button>
-        </span>
-      ))}
-      {selecionadas.length <= 1 && (
-        <select value={lojaChave || ""} onChange={(e) => trocarLojas(e.target.value ? [e.target.value] : [])}
-                style={{ ...campo, maxWidth: mobile ? "100%" : 320, width: mobile ? "100%" : undefined }}>
-          <option value="">Escolha a loja...</option>
-          {opcoesLoja.map((l) => <option key={l.chave} value={l.chave}>{l.nome}</option>)}
-        </select>
-      )}
-      {selecionadas.length >= 1 && (
-        <select value="" onChange={(e) => e.target.value && trocarLojas([...selecionadas, e.target.value])}
-                style={{ ...campo, maxWidth: mobile ? "100%" : 220, width: mobile ? "100%" : undefined }} title="Somar outra loja a esta">
-          <option value="">+ somar loja...</option>
-          {opcoesLoja.filter((l) => !selecionadas.includes(l.chave)).map((l) => <option key={l.chave} value={l.chave}>{l.nome}</option>)}
-        </select>
-      )}
-    </div>
+    <SeletorLojas opcoes={opcoesLoja} selecionadas={selecionadas} onChange={trocarLojas} mobile={mobile}
+                  clientes={clientes} clienteId={clienteId} onCliente={setClienteId} />
   );
 
   return (
@@ -148,7 +139,7 @@ export default function PainelPage({ mentorado = false }) {
             {mentorado ? "Resultados da sua operação · atualizado todo dia com os números de ontem" : "Resultados das lojas · iFood (Analytics, D-1) + 99Food (API) + histórico do BI"}
           </div>
         </div>
-        {aba !== "coleta" && aba !== "sql" && aba !== "99food" && (
+        {aba !== "coleta" && aba !== "sql" && aba !== "99food" && aba !== "clientes" && (
           <div style={mobile ? filtrosMobile : { marginLeft: "auto", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
             {aba !== "lancamentos" && (
               <div style={{ display: "flex", border: `1px solid ${cor.bordaCampo}`, borderRadius: 8, overflow: "hidden", flex: mobile ? "1 1 auto" : undefined }} title="Plataforma">
@@ -200,7 +191,8 @@ export default function PainelPage({ mentorado = false }) {
       {erro && <div style={{ color: cor.ruim, fontSize: 13 }}>{erro}</div>}
       {carregando && <div style={{ color: cor.textoSuave, fontSize: 13 }}>Carregando...</div>}
 
-      {aba === "carteira" && <Carteira dados={carteira} onAbrirLoja={abrirLoja} mobile={mobile} />}
+      {aba === "carteira" && <Carteira dados={carteira} onAbrirLoja={abrirLoja} mobile={mobile}
+                                       clientes={clientes} clienteId={clienteId} onCliente={setClienteId} />}
       {aba === "loja" && (lojaChave
         ? <BoletimLoja dados={loja} onAtualizar={carregarLoja} somenteLeitura={mentorado} />
         : <div style={{ color: cor.textoSuave }}>Escolha uma loja acima, ou clique numa loja na aba Carteira.</div>)}
@@ -209,6 +201,7 @@ export default function PainelPage({ mentorado = false }) {
       {aba === "coleta" && !mentorado && <Coleta />}
       {aba === "sql" && !mentorado && baseConfigurada && <ConsultaBase />}
       {aba === "99food" && !mentorado && <Food99 />}
+      {aba === "clientes" && !mentorado && <Clientes clientes={clientes} lojas={opcoesLoja} onMudou={carregarClientes} />}
     </div>
   );
 }
