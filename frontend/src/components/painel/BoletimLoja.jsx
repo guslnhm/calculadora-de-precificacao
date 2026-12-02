@@ -11,7 +11,7 @@ const META_CONVERSAO = 0.15;
 function Bloco({ titulo, subtitulo, children, direita }) {
   return (
     <div style={{ ...caixa, minWidth: 0 }}>
-      <div style={{ display: "flex", alignItems: "baseline", gap: 10, marginBottom: 10 }}>
+      <div style={{ display: "flex", alignItems: "baseline", gap: "4px 10px", marginBottom: 10, flexWrap: "wrap" }}>
         <div style={{ fontWeight: 700 }}>{titulo}</div>
         {subtitulo && <div style={{ fontSize: 12, color: cor.textoSuave }}>{subtitulo}</div>}
         <div style={{ marginLeft: "auto" }}>{direita}</div>
