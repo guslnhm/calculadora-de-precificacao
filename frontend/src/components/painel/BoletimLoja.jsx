@@ -7,6 +7,37 @@ import { COR_MARCA, botao, caixa, campo, cor, corPlataforma, dataCurta, inteiro,
 import { GraficoBarras, GraficoLinha, MapaCalor } from "./Graficos";
 
 const META_CONVERSAO = 0.15;
+const CHAVE_PORTAL_ABERTO = "boletimPortalAberto";
+
+/** Bloco que abre e fecha pela setinha do canto; a escolha fica guardada neste navegador. */
+function BlocoRecolhivel({ titulo, subtitulo, chave, children }) {
+  const [aberto, setAberto] = useState(() => {
+    try { return localStorage.getItem(chave) === "1"; } catch { return false; }
+  });
+  function alternar() {
+    setAberto((a) => {
+      try { localStorage.setItem(chave, a ? "0" : "1"); } catch { /* sem armazenamento */ }
+      return !a;
+    });
+  }
+  return (
+    <div style={{ ...caixa, minWidth: 0 }}>
+      <button type="button" onClick={alternar} aria-expanded={aberto}
+              style={{ display: "flex", alignItems: "baseline", gap: "4px 10px", flexWrap: "wrap", width: "100%", background: "none",
+                       border: "none", padding: 0, cursor: "pointer", textAlign: "left", color: cor.texto, font: "inherit" }}>
+        <span style={{ fontWeight: 700 }}>{titulo}</span>
+        {subtitulo && <span style={{ fontSize: 12, color: cor.textoSuave }}>{subtitulo}</span>}
+        <span aria-hidden="true" title={aberto ? "Esconder" : "Mostrar"}
+              style={{ marginLeft: "auto", alignSelf: "center", width: 28, height: 28, borderRadius: 999, display: "grid", placeItems: "center",
+                       background: cor.campo, border: `1px solid ${cor.bordaCampo}`, color: cor.textoSuave, fontSize: 12,
+                       transform: aberto ? "rotate(180deg)" : "none", transition: "transform .15s" }}>
+          ▾
+        </span>
+      </button>
+      {aberto && <div style={{ marginTop: 12 }}>{children}</div>}
+    </div>
+  );
+}
 
 function Bloco({ titulo, subtitulo, children, direita }) {
   return (
@@ -282,12 +313,6 @@ export default function BoletimLoja({ dados, onAtualizar, somenteLeitura = false
         </Bloco>
       )}
 
-      {!somenteLeitura && !so99 && !grupo && (
-        <Bloco titulo="Valores do Portal no período (iFood)" subtitulo="do Portal do Parceiro (Financeiro) — ficam salvos para este período">
-          <Lancamento key={`${dados.chave}-${dados.periodo.inicio}`} dados={dados} onSalvo={onAtualizar} />
-        </Bloco>
-      )}
-
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(380px, 100%), 1fr))", gap: 16 }}>
         <Bloco titulo="Faturamento" subtitulo={`últimos ${serie.length} períodos`}
                direita={<span style={{ fontSize: 12, color: cor.textoSuave }}>média {reaisCurto(rec.mediaFaturamento)} · recorde {reaisCurto(rec.recordeFaturamento)}</span>}>
@@ -347,6 +372,13 @@ export default function BoletimLoja({ dados, onAtualizar, somenteLeitura = false
           ))}
         </Bloco>
       </div>
+
+      {!somenteLeitura && !so99 && !grupo && (
+        <BlocoRecolhivel titulo="Valores do Portal no período (iFood)" chave={CHAVE_PORTAL_ABERTO}
+                         subtitulo="do Portal do Parceiro (Financeiro) — ficam salvos para este período">
+          <Lancamento key={`${dados.chave}-${dados.periodo.inicio}`} dados={dados} onSalvo={onAtualizar} />
+        </BlocoRecolhivel>
+      )}
     </div>
   );
 }
