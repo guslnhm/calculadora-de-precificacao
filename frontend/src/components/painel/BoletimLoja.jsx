@@ -186,7 +186,8 @@ function PorPlataforma({ porPlataforma }) {
   );
 }
 
-export default function BoletimLoja({ dados, onAtualizar, somenteLeitura = false }) {
+export default function BoletimLoja({ dados, onAtualizar, somenteLeitura = false, titulo, lojasSomadas }) {
+  const [verLojas, setVerLojas] = useState(false);
   if (!dados) return null;
   const a = dados.atual || {};
   const v = dados.variacao || {};
@@ -220,13 +221,28 @@ export default function BoletimLoja({ dados, onAtualizar, somenteLeitura = false
   return (
     <div style={{ display: "grid", gap: 16, minWidth: 0, gridTemplateColumns: "minmax(0, 1fr)" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-        <h2 style={{ margin: 0, fontSize: 22 }}>{dados.nome}</h2>
-        {grupo && <span style={{ fontSize: 12, color: cor.textoSuave }}>soma de {dados.chave.split(",").length} lojas · ticket, repasse e custo recalculados sobre as somas</span>}
+        <h2 style={{ margin: 0, fontSize: 22, overflowWrap: "anywhere" }}>
+          {grupo ? titulo || `${dados.chave.split(",").length} lojas somadas` : dados.nome}
+        </h2>
+        {grupo && (
+          <button type="button" onClick={() => setVerLojas((v) => !v)}
+                  style={{ fontSize: 12, color: cor.destaque, background: "none", border: "none", padding: 0, cursor: "pointer", fontWeight: 600 }}>
+            {verLojas ? "esconder lojas ▴" : `ver as ${dados.chave.split(",").length} lojas ▾`}
+          </button>
+        )}
+        {grupo && <span style={{ fontSize: 12, color: cor.textoSuave }}>ticket, repasse e custo recalculados sobre as somas</span>}
         {plats.map((p) => <span key={p} style={seloPlataforma(p)}>{nomePlataforma(p)}</span>)}
         {filtro !== "TODAS" && <span style={{ fontSize: 12, color: cor.textoSuave }}>mostrando só {nomePlataforma(filtro)}</span>}
         <Selo fonte={a.fonte} />
         <span style={{ color: cor.textoSuave, fontSize: 13 }}>Período: {rotuloPeriodo(dados.periodo)}</span>
       </div>
+      {grupo && verLojas && (
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: -6 }}>
+          {(lojasSomadas?.length ? lojasSomadas : String(dados.nome || "").split(" + ")).map((n, i) => (
+            <span key={i} style={{ fontSize: 12, padding: "3px 10px", borderRadius: 999, border: `1px solid ${cor.borda}`, background: cor.campo }}>{n}</span>
+          ))}
+        </div>
+      )}
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(140px, 100%), 1fr))", gap: 12 }}>
         <Cartao titulo="Faturamento" valor={reaisCurto(a.faturamento)} delta={variacao(v.faturamento)} nota="vs anterior" />

@@ -124,6 +124,16 @@ export default function PainelPage({ mentorado = false }) {
     setLoja(null);
   }
 
+  // várias lojas: o título do boletim vira o nome do cliente (todas as lojas dele) ou "N lojas somadas"
+  const clienteSel = clientes?.find((c) => String(c.id) === String(clienteId));
+  const lojasDoCliente = clienteSel ? opcoesLoja.filter((l) => clienteSel.chaves.includes(l.chave)).map((l) => l.chave) : [];
+  const tituloSoma = clienteSel && selecionadas.length > 1 && lojasDoCliente.length === selecionadas.length
+    && lojasDoCliente.every((c) => selecionadas.includes(c))
+    ? `${clienteSel.nome} · todas as lojas`
+    : clienteSel && selecionadas.length > 1 && selecionadas.every((c) => clienteSel.chaves.includes(c))
+      ? `${clienteSel.nome} · ${selecionadas.length} lojas`
+      : undefined;
+
   const seletorLoja = (
     <SeletorLojas opcoes={opcoesLoja} selecionadas={selecionadas} onChange={trocarLojas} mobile={mobile}
                   clientes={clientes} clienteId={clienteId} onCliente={setClienteId} />
@@ -194,7 +204,8 @@ export default function PainelPage({ mentorado = false }) {
       {aba === "carteira" && <Carteira dados={carteira} onAbrirLoja={abrirLoja} mobile={mobile}
                                        clientes={clientes} clienteId={clienteId} onCliente={setClienteId} />}
       {aba === "loja" && (lojaChave
-        ? <BoletimLoja dados={loja} onAtualizar={carregarLoja} somenteLeitura={mentorado} />
+        ? <BoletimLoja dados={loja} onAtualizar={carregarLoja} somenteLeitura={mentorado} titulo={tituloSoma}
+                       lojasSomadas={selecionadas.map((c) => opcoesLoja.find((l) => l.chave === c)?.nome || c)} />
         : <div style={{ color: cor.textoSuave }}>Escolha uma loja acima, ou clique numa loja na aba Carteira.</div>)}
       {aba === "lancamentos" && !mentorado && baseConfigurada && <LancamentosBase periodo={carteira?.periodo} onSalvo={carregarCarteira} />}
       {aba === "lancamentos" && !mentorado && !baseConfigurada && <Lancamentos dados={carteira} onSalvo={carregarCarteira} />}
