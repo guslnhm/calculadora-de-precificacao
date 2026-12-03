@@ -1,0 +1,144 @@
+package com.precificacao.precificacao.ifood.financeiro;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.precificacao.precificacao.ifood.IfoodHttp;
+import com.precificacao.precificacao.ifood.IfoodProperties;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * Chamadas ao módulo Financial do iFood, com o app próprio (IFOOD_FIN_CLIENT_ID / IFOOD_FIN_CLIENT_SECRET).
+ * Enquanto não homologado, IFOOD_FIN_HOMOLOGACAO=true (padrão) manda x-request-homologation: true.
+ * Token, 401, 429 e 5xx (com backoff exponencial) ficam com o IfoodHttp.
+ */
+@Component
+public class FinanceiroIfoodClient {
+
+    /** Financial Events aceita no máximo 33 dias por consulta. */
+    static final int MAX_DIAS_EVENTOS = 30;
+    /** Teto de páginas por consulta, para não ficar preso num laço se a API repetir a página. */
+    static final int MAX_PAGINAS = 200;
+
+    private final IfoodHttp http;
+    private final IfoodHttp httpSemHomologacao;
+    private final boolean configurado;
+    private final boolean homologacao;
+
+    public FinanceiroIfoodClient(IfoodProperties base, ObjectMapper mapper,
+                                 @Value("${IFOOD_FIN_CLIENT_ID:}") String clientId,
+                                 @Value("${IFOOD_FIN_CLIENT_SECRET:}") String clientSecret,
+                                 @Value("${IFOOD_FIN_HOMOLOGACAO:true}") boolean homologacao) {
+        IfoodProperties p = new IfoodProperties(clientId, clientSecret, base.baseUrl(), base.fuso(),
+                base.timeoutSegundos(), base.maxTentativas());
+        this.configurado = p.configurado();
+        this.homologacao = homologacao;
+        this.http = new IfoodHttp(p, mapper);
+        this.httpSemHomologacao = new IfoodHttp(p, mapper);
+        if (homologacao) {
+            this.http.setCabecalhosExtras(Map.of("x-request-homologation", "true"));
+        }
+    }
+
+    public boolean configurado() {
+        return configurado;
+    }
+
+    public boolean homologacao() {
+        return homologacao;
+    }
+
+    /** Para a rota de teste: escolhe com ou sem o cabeçalho de homologação. */
+    public IfoodHttp http(boolean comHomologacao) {
+        return comHomologacao || homologacao ? http : httpSemHomologacao;
+    }
+
+    public record Loja(String merchantId, String nome) {
+    }
+
+    public List<Loja> lojas() {
+        List<Loja> out = new ArrayList<>();
+        for (JsonNode m : http.get("/merchant/v1.0/merchants")) {
+            out.add(new Loja(m.path("id").asText(), m.path("name").asText(m.path("id").asText())));
+        }
+        return out;
+    }
+
+    private static String base(String merchantId) {
+        return "/financial/v3.0/merchants/" + merchantId;
+    }
+
+    /** Vendas do período, todas as páginas. */
+    public List<JsonNode> vendas(String merchantId, LocalDate de, LocalDate ate) {
+        List<JsonNode> paginas = new ArrayList<>();
+        for (int pagina = 1; pagina <= MAX_PAGINAS; pagina++) {
+            Map<String, Object> q = new LinkedHashMap<>();
+            q.put("beginSalesDate", de);
+            q.put("endSalesDate", ate);
+            q.put("page", pagina);
+            JsonNode r = http.get(base(merchantId) + "/sales", q);
+            paginas.add(r);
+            if (!LeitorFinanceiro.temMaisVendas(r) || r.path("sales").isEmpty()) {
+                break;
+            }
+        }
+        return paginas;
+    }
+
+    /** Eventos financeiros do período, em janelas de até 30 dias e todas as páginas. */
+    public List<JsonNode> eventos(String merchantId, LocalDate de, LocalDate ate) {
+        List<JsonNode> paginas = new ArrayList<>();
+        for (LocalDate ini = de; !ini.isAfter(ate); ini = ini.plusDays(MAX_DIAS_EVENTOS)) {
+            LocalDate fim = ini.plusDays(MAX_DIAS_EVENTOS - 1L);
+            if (fim.isAfter(ate)) {
+                fim = ate;
+            }
+            for (int pagina = 1; pagina <= MAX_PAGINAS; pagina++) {
+                Map<String, Object> q = new LinkedHashMap<>();
+                q.put("beginDate", ini);
+                q.put("endDate", fim);
+                q.put("page", pagina);
+                JsonNode r = http.get(base(merchantId) + "/financial-events", q);
+                paginas.add(r);
+                if (!r.path("hasNextPage").asBoolean(false) || r.path("financialEvents").isEmpty()) {
+                    break;
+                }
+            }
+        }
+        return paginas;
+    }
+
+    /** Repasses com pagamento no período. */
+    public JsonNode repasses(String merchantId, LocalDate de, LocalDate ate) {
+        return http.get(base(merchantId) + "/settlements", Map.of("beginPaymentDate", de, "endPaymentDate", ate));
+    }
+
+    /** Antecipações com apuração no período. */
+    public JsonNode antecipacoes(String merchantId, LocalDate de, LocalDate ate) {
+        return http.get(base(merchantId) + "/anticipations",
+                Map.of("beginCalculationDate", de, "endCalculationDate", ate));
+    }
+
+    /** Pede o arquivo de conciliação do mês (yyyy-MM); devolve o requestId. */
+    public String pedirConciliacao(String merchantId, String competencia) {
+        JsonNode r = http.post(base(merchantId) + "/reconciliation/on-demand", Map.of("competence", competencia));
+        return r.path("requestId").asText(null);
+    }
+
+    /** Situação do pedido de conciliação. */
+    public JsonNode situacaoConciliacao(String merchantId, String requestId) {
+        return http.get(base(merchantId) + "/reconciliation/on-demand/" + requestId);
+    }
+
+    /** Link (temporário) do arquivo de conciliação do mês. */
+    public String linkConciliacao(String merchantId, String competencia) {
+        JsonNode r = http.get(base(merchantId) + "/reconciliation", Map.of("competence", competencia));
+        return r.path("downloadPath").asText(null);
+    }
+}

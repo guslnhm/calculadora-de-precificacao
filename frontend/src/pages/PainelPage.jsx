@@ -7,6 +7,7 @@ import Lancamentos from "../components/painel/Lancamentos";
 import LancamentosBase from "../components/painel/LancamentosBase";
 import ConsultaBase from "../components/painel/ConsultaBase";
 import Food99 from "../components/painel/Food99";
+import FinanceiroIfood from "../components/painel/FinanceiroIfood";
 import Clientes from "../components/painel/Clientes";
 import SeletorLojas from "../components/painel/SeletorLojas";
 import { baseApi, clientesApi } from "../services/api";
@@ -20,6 +21,7 @@ const ABAS = [
   { id: "coleta", rotulo: "Dados e coleta" },
   { id: "sql", rotulo: "Consultas SQL", precisaBase: true },
   { id: "99food", rotulo: "99Food" },
+  { id: "financeiro", rotulo: "Financeiro iFood" },
   { id: "clientes", rotulo: "Clientes e lojas" },
 ];
 
@@ -212,6 +214,7 @@ export default function PainelPage({ mentorado = false }) {
       {aba === "coleta" && !mentorado && <Coleta />}
       {aba === "sql" && !mentorado && baseConfigurada && <ConsultaBase />}
       {aba === "99food" && !mentorado && <Food99 />}
+      {aba === "financeiro" && !mentorado && <FinanceiroIfood mobile={mobile} />}
       {aba === "clientes" && !mentorado && <Clientes clientes={clientes} lojas={opcoesLoja} onMudou={() => { carregarClientes(); carregarCarteira(); }} />}
     </div>
   );
