@@ -54,7 +54,8 @@ public class AcessoExternoService {
     public record Venda(LocalDate data, String merchantId, String loja, int pedidos, int cancelados,
                         BigDecimal faturamento, BigDecimal faturamentoCancelado, BigDecimal ticketMedio,
                         Integer novosClientes, OffsetDateTime atualizadoEm, String idLojaPortal,
-                        BigDecimal valorItens, BigDecimal taxaEntrega, BigDecimal descontoLoja) {
+                        BigDecimal valorItens, BigDecimal taxaEntrega, BigDecimal descontoLoja,
+                        Integer canceladosPagos, BigDecimal valorItensCanceladosPagos) {
     }
 
     private final AcessoExternoRepository repo;
@@ -163,14 +164,17 @@ public class AcessoExternoService {
                 dias.stream().map(Dia::idLojaPortal).filter(java.util.Objects::nonNull).distinct().toList(), ini, fim);
         for (Dia d : dias) {
             ItensDoRelatorio.Valores r = d.idLojaPortal() == null ? null
-                    : rel.get(ItensDoRelatorio.chave(d.idLojaPortal(), d.data()));
+                    : ItensDoRelatorio.conciliar(rel.get(ItensDoRelatorio.chave(d.idLojaPortal(), d.data())),
+                            d.cancelados(), d.faturamentoCancelado());
             BigDecimal ticket = d.pedidos() > 0 && d.faturamento() != null
                     ? d.faturamento().divide(BigDecimal.valueOf(d.pedidos()), 2, RoundingMode.HALF_UP) : null;
             out.add(new Venda(d.data(), d.merchantId(), d.loja(), d.pedidos(), d.cancelados(), d.faturamento(),
                     d.faturamentoCancelado(), ticket, d.novosClientes(), d.atualizadoEm(), d.idLojaPortal(),
                     r != null ? r.itens() : d.pedidos() == 0 ? BigDecimal.ZERO : null,
                     r != null ? r.taxaEntrega() : d.pedidos() == 0 ? BigDecimal.ZERO : null,
-                    d.descontoLoja()));
+                    d.descontoLoja(),
+                    r != null ? Integer.valueOf(r.canceladosPagos()) : null,
+                    r != null ? r.itensCanceladosPagos() : null));
         }
         return out;
     }
