@@ -50,6 +50,8 @@ public class IfoodHttp {
     private final HttpClient http;
     private final Clock clock;
     private Espera espera = Thread::sleep;
+    /** Cabeçalhos a mais em toda chamada (ex.: x-request-homologation no app do módulo Financial). */
+    private volatile Map<String, String> cabecalhosExtras = Map.of();
 
     private final Object travaToken = new Object();
     private volatile String token;
@@ -71,6 +73,10 @@ public class IfoodHttp {
 
     public void setEspera(Espera espera) {
         this.espera = espera;
+    }
+
+    public void setCabecalhosExtras(Map<String, String> cabecalhos) {
+        this.cabecalhosExtras = cabecalhos == null ? Map.of() : Map.copyOf(cabecalhos);
     }
 
     public ObjectMapper mapper() {
@@ -174,6 +180,7 @@ public class IfoodHttp {
                     .timeout(Duration.ofSeconds(props.timeoutSegundos()))
                     .header("Authorization", "Bearer " + token(false))
                     .header("Accept", "application/json");
+            cabecalhosExtras.forEach(b::header);
             if (json != null) {
                 b.header("Content-Type", "application/json");
                 b.method(metodo, HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8));
