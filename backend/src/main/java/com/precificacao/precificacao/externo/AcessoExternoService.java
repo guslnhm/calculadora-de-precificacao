@@ -164,7 +164,8 @@ public class AcessoExternoService {
                 dias.stream().map(Dia::idLojaPortal).filter(java.util.Objects::nonNull).distinct().toList(), ini, fim);
         for (Dia d : dias) {
             ItensDoRelatorio.Valores r = d.idLojaPortal() == null ? null
-                    : rel.get(ItensDoRelatorio.chave(d.idLojaPortal(), d.data()));
+                    : ItensDoRelatorio.conciliar(rel.get(ItensDoRelatorio.chave(d.idLojaPortal(), d.data())),
+                            d.cancelados(), d.faturamentoCancelado());
             BigDecimal ticket = d.pedidos() > 0 && d.faturamento() != null
                     ? d.faturamento().divide(BigDecimal.valueOf(d.pedidos()), 2, RoundingMode.HALF_UP) : null;
             out.add(new Venda(d.data(), d.merchantId(), d.loja(), d.pedidos(), d.cancelados(), d.faturamento(),
