@@ -28,6 +28,8 @@ public class Food99Test {
     /** Chamadas recebidas pela 99 falsa. */
     final List<String> chamadas = new ArrayList<>();
     int tokensEmitidos;
+    boolean autorizadasFalha;
+    final List<String> datasPedidas = new ArrayList<>();
     Relogio relogio;
     Food99Service service;
 
@@ -57,12 +59,23 @@ public class Food99Test {
                 tokensEmitidos++;
                 yield ler("{\"accessToken\":\"tok" + tokensEmitidos + "\",\"expiresIn\":21600}");
             }
-            case Food99Client.LOJAS -> {
+            case Food99Client.AUTORIZADAS -> {
                 assertThat(corpo.get("sign")).isEqualTo(Food99Client.assinar(corpo, "segredo"));
+                if (autorizadasFalha || (Integer) corpo.get("page_no") > 1) {
+                    yield ler("{\"errno\":10006,\"errmsg\":\"Permission denied\"}");
+                }
+                // formato real da 99 (30/11): shops, total_page, total_cnt
                 yield ler("""
-                        {"errno":0,"errmsg":"ok","data":{"page_no":1,"total_page":1,"shops":[
+                        {"errno":0,"errmsg":"ok","data":{"page_no":1,"page_size":15,"total_page":2,"total_cnt":2,"shops":[
                           {"shop_id":5764608924570091908,"app_shop_id":"loja-1","shop_name":"Burger 99","bound_flag":1},
                           {"shop_id":5764608924570091999,"shop_name":"Sem vínculo","bound_flag":0}]}}""");
+            }
+            case Food99Client.LOJAS -> {
+                assertThat(corpo.get("sign")).isEqualTo(Food99Client.assinar(corpo, "segredo"));
+                // formato real da 99 (30/11): shop_list e total, sem nome nem bound_flag
+                yield ler("""
+                        {"errno":0,"errmsg":"ok","data":{"page_no":1,"page_size":100,"total":1,"shop_list":[
+                          {"app_id":1,"shop_id":5764608924570091908,"app_shop_id":"loja-1","city_id":1}]}}""");
             }
             case Food99Client.EXTRATO -> {
                 assertThat(corpo).containsEntry("acceptor_code", "loja-1");
@@ -70,7 +83,9 @@ public class Food99Test {
                     yield ler("{\"errno\":10102,\"errmsg\":\"token expired\"}"); // força refazer o token
                 }
                 int pagina = (Integer) corpo.get("page_no");
-                if (!corpo.get("start_date").equals("20261123")) {
+                datasPedidas.add((String) corpo.get("start_date"));
+                String ini = (String) corpo.get("start_date"), fim = (String) corpo.get("end_date");
+                if (ini.compareTo("20261125") > 0 || fim.compareTo("20261125") < 0) {   // só 25/11 tem lançamentos
                     yield ler("{\"errno\":0,\"data\":{\"data\":[],\"total_page\":1}}");
                 }
                 // 25/11 12:00 (SP): pedido A (vale), pedido B (cancelado depois) e uma despesa de anúncio
@@ -127,6 +142,9 @@ public class Food99Test {
         assertThat(r.erros()).isEmpty();
         assertThat(r.lojas()).isEqualTo(1);
         assertThat(r.lancamentos()).isEqualTo(4);
+        // loja nova: 1ª coleta busca 90 dias (27/08 a 25/11), em blocos de 7 dias
+        assertThat(datasPedidas.get(0)).isEqualTo("20260828");
+        assertThat(datasPedidas).contains("20261120");
         assertThat(tokensEmitidos).isEqualTo(2); // o 1º foi recusado e refeito
         assertThat(chamadas).noneMatch(c -> c.contains("Sem vínculo"));
 
@@ -134,7 +152,7 @@ public class Food99Test {
         assertThat(dias).hasSize(1);
         Food99Service.DiaReais d = dias.get(0);
         assertThat(d.dia()).isEqualTo(LocalDate.parse("2026-11-25"));
-        assertThat(d.loja()).isEqualTo("Burger 99");
+        assertThat(d.loja()).isEqualTo("Burger 99");   // nome da v3 mesmo com a 2ª página falhando
         assertThat(d.shopId()).isEqualTo("5764608924570091908"); // id de 64 bits sem arredondar
         assertThat(d.pedidos()).isEqualTo(1);
         assertThat(d.cancelados()).isEqualTo(1);
@@ -147,11 +165,28 @@ public class Food99Test {
         // 38,00 (A) + 25,80 (B) - 25,80 (estorno de B) - 10,00 (anúncio)
         assertThat(d.liquido()).isEqualByComparingTo("28.00");
 
-        // coletar de novo não duplica
+        // coletar de novo não duplica, e a loja já coletada só relê os últimos dias (23/11 a 25/11)
+        datasPedidas.clear();
         service.coletarRecentes();
+        assertThat(datasPedidas).containsExactly("20261123", "20261123");
         assertThat(service.dias(LocalDate.parse("2026-11-25"), LocalDate.parse("2026-11-25")).get(0).liquido())
                 .isEqualByComparingTo("28.00");
         assertThat((List<?>) service.situacao().get("lojas")).hasSize(2);
+        @SuppressWarnings("unchecked") Map<String, Object> ult = (Map<String, Object>) service.situacao().get("ultimaColeta");
+        assertThat(ult).containsEntry("lojas", 1).containsEntry("erros", List.of());
+    }
+
+    @Test
+    void semAListaDeAutorizadasUsaAListaDeVinculadas() {
+        service.coletarRecentes();                 // 1ª coleta: com nome
+        autorizadasFalha = true;
+        Food99Service.Resultado r = service.coletarRecentes();
+        assertThat(r.erros()).isEmpty();
+        assertThat(r.lojas()).isEqualTo(1);
+        // o nome que já tinha não é apagado pela lista sem nomes
+        assertThat(service.dias(LocalDate.parse("2026-11-25"), LocalDate.parse("2026-11-25")).get(0).loja()).isEqualTo("Burger 99");
+        assertThat(service.dias(LocalDate.parse("2026-11-25"), LocalDate.parse("2026-11-25")).get(0).liquido())
+                .isEqualByComparingTo("28.00");
     }
 
     @Test

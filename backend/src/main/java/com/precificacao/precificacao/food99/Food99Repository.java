@@ -33,14 +33,53 @@ public class Food99Repository {
         for (Food99Client.Loja l : lojas) {
             jdbc.update("""
                     INSERT INTO food99_loja (shop_id, app_shop_id, nome, vinculada, atualizado_em) VALUES (?, ?, ?, ?, ?)
-                    ON CONFLICT (shop_id) DO UPDATE SET app_shop_id = EXCLUDED.app_shop_id, nome = EXCLUDED.nome,
+                    ON CONFLICT (shop_id) DO UPDATE SET app_shop_id = COALESCE(EXCLUDED.app_shop_id, food99_loja.app_shop_id),
+                        nome = COALESCE(EXCLUDED.nome, food99_loja.nome),
                         vinculada = EXCLUDED.vinculada, atualizado_em = EXCLUDED.atualizado_em""",
                     l.shopId(), l.appShopId(), l.nome(), l.vinculada(), agora);
         }
     }
 
+    /** Nome da loja tirado do extrato (shopName), para quem ficou sem nome nas listas. */
+    public void nomeSeFaltar(String shopId, String nome) {
+        if (nome != null && !nome.isBlank()) {
+            jdbc.update("UPDATE food99_loja SET nome = ? WHERE shop_id = ? AND (nome IS NULL OR nome = '')", nome, shopId);
+        }
+    }
+
+    /** Lojas que já tiveram uma coleta concluída (as outras ainda precisam do histórico). */
+    public java.util.Set<String> jaColetadas() {
+        return new java.util.HashSet<>(jdbc.queryForList(
+                "SELECT shop_id FROM food99_loja WHERE ultima_coleta IS NOT NULL", String.class));
+    }
+
     public void coletaOk(String shopId, OffsetDateTime agora) {
         jdbc.update("UPDATE food99_loja SET ultima_coleta = ?, erro = NULL WHERE shop_id = ?", agora, shopId);
+    }
+
+    /** Coleta concluída de {@code desde} em diante: a API passa a cobrir a loja a partir do menor dia já coletado. */
+    public void coletaOk(String shopId, OffsetDateTime agora, LocalDate desde) {
+        jdbc.update("UPDATE food99_loja SET ultima_coleta = ?, erro = NULL, "
+                + "historico_desde = LEAST(COALESCE(historico_desde, ?), ?) WHERE shop_id = ?",
+                agora, Date.valueOf(desde), Date.valueOf(desde), shopId);
+    }
+
+    /** Loja da 99 com vínculo, nome e cobertura da API. */
+    public record LojaVinculo(String shopId, String nome, boolean vinculada, LocalDate historicoDesde, String chave,
+                              String metodo) {
+    }
+
+    public List<LojaVinculo> lojasComVinculo() {
+        return jdbc.query("SELECT l.shop_id, l.nome, l.vinculada, l.historico_desde, v.chave, v.metodo "
+                + "FROM food99_loja l LEFT JOIN food99_vinculo v ON v.shop_id = l.shop_id ORDER BY l.nome",
+                (rs, i) -> new LojaVinculo(rs.getString(1), rs.getString(2), rs.getBoolean(3),
+                        rs.getDate(4) == null ? null : rs.getDate(4).toLocalDate(), rs.getString(5), rs.getString(6)));
+    }
+
+    public void salvarVinculo(String shopId, String chave, String metodo, OffsetDateTime agora) {
+        jdbc.update("INSERT INTO food99_vinculo (shop_id, chave, metodo, atualizado_em) VALUES (?, ?, ?, ?) "
+                + "ON CONFLICT (shop_id) DO UPDATE SET chave = EXCLUDED.chave, metodo = EXCLUDED.metodo, "
+                + "atualizado_em = EXCLUDED.atualizado_em", shopId, chave, metodo, agora);
     }
 
     public void coletaErro(String shopId, String erro) {
@@ -133,6 +172,7 @@ public class Food99Repository {
     /** Só para testes. */
     void limparTudo() {
         jdbc.update("DELETE FROM food99_lancamento");
+        jdbc.update("DELETE FROM food99_vinculo");
         jdbc.update("DELETE FROM food99_loja");
     }
 }

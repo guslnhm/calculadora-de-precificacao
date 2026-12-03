@@ -6,6 +6,10 @@ export const cor = {
   ...cores,
   serie1: "#509AD1", // azul (série principal)
   serie2: "#E86E36", // laranja (comparação)
+  // plataformas: iFood laranja, 99 azul, soma marrom (laranja × azul se separam também para daltônicos)
+  ifood: "#E86E36",
+  n99: "#509AD1",
+  total: "#734F37",
   bom: "#2E8B57",
   ruim: "#C9531E",
   grade: "#E7DFD6",
@@ -91,6 +95,9 @@ export function variacao(v, { inverso = false, pontos = false } = {}) {
 export const FONTES = {
   ANALYTICS: { rotulo: "iFood API", dica: "Dados do Analytics do iFood (D-1)" },
   BI: { rotulo: "BI antigo", dica: "Histórico importado do Power BI" },
+  API99: { rotulo: "99 API", dica: "Financeiro da 99Food pela API (atraso de até 2 dias)" },
+  TODAS: { rotulo: "iFood + 99", dica: "Soma das plataformas" },
+  GRUPO: { rotulo: "Lojas somadas", dica: "Soma das lojas escolhidas (fontes diferentes)" },
 };
 
 export const caixa = {
@@ -119,3 +126,21 @@ export const botao = {
   cursor: "pointer",
   fontSize: 13,
 };
+
+/** Filtro de plataforma do painel. */
+export const PLATAFORMAS = [
+  { id: "TODAS", rotulo: "iFood + 99" },
+  { id: "IFOOD", rotulo: "iFood" },
+  { id: "99FOOD", rotulo: "99" },
+];
+
+export const nomePlataforma = (p) => (p === "IFOOD" ? "iFood" : p === "99FOOD" ? "99Food" : p);
+export const corPlataforma = (p) => (p === "IFOOD" ? cor.ifood : p === "99FOOD" ? cor.n99 : cor.total);
+
+/** Selo pequeno com a cor da plataforma (iFood / 99). */
+export function seloPlataforma(p) {
+  return {
+    fontSize: 10, padding: "1px 6px", borderRadius: 999, whiteSpace: "nowrap", fontWeight: 600,
+    border: `1px solid ${corPlataforma(p)}`, color: cor.texto,
+  };
+}

@@ -2,15 +2,47 @@ import { useState } from "react";
 import { painelApi } from "../../services/api";
 import { dataHora } from "../monitor/ui";
 import { Cartao, Selo } from "./Carteira";
-import { COR_MARCA, botao, caixa, campo, cor, dataCurta, inteiro, minutos, percentual, reais, reaisCurto, rotuloPeriodo, variacao } from "./fmt";
+import { COR_MARCA, botao, caixa, campo, cor, corPlataforma, dataCurta, inteiro, minutos, nomePlataforma, percentual, reais, reaisCurto,
+  rotuloPeriodo, seloPlataforma, variacao } from "./fmt";
 import { GraficoBarras, GraficoLinha, MapaCalor } from "./Graficos";
 
 const META_CONVERSAO = 0.15;
+const CHAVE_PORTAL_ABERTO = "boletimPortalAberto";
+
+/** Bloco que abre e fecha pela setinha do canto; a escolha fica guardada neste navegador. */
+function BlocoRecolhivel({ titulo, subtitulo, chave, children }) {
+  const [aberto, setAberto] = useState(() => {
+    try { return localStorage.getItem(chave) === "1"; } catch { return false; }
+  });
+  function alternar() {
+    setAberto((a) => {
+      try { localStorage.setItem(chave, a ? "0" : "1"); } catch { /* sem armazenamento */ }
+      return !a;
+    });
+  }
+  return (
+    <div style={{ ...caixa, minWidth: 0 }}>
+      <button type="button" onClick={alternar} aria-expanded={aberto}
+              style={{ display: "flex", alignItems: "baseline", gap: "4px 10px", flexWrap: "wrap", width: "100%", background: "none",
+                       border: "none", padding: 0, cursor: "pointer", textAlign: "left", color: cor.texto, font: "inherit" }}>
+        <span style={{ fontWeight: 700 }}>{titulo}</span>
+        {subtitulo && <span style={{ fontSize: 12, color: cor.textoSuave }}>{subtitulo}</span>}
+        <span aria-hidden="true" title={aberto ? "Esconder" : "Mostrar"}
+              style={{ marginLeft: "auto", alignSelf: "center", width: 28, height: 28, borderRadius: 999, display: "grid", placeItems: "center",
+                       background: cor.campo, border: `1px solid ${cor.bordaCampo}`, color: cor.textoSuave, fontSize: 12,
+                       transform: aberto ? "rotate(180deg)" : "none", transition: "transform .15s" }}>
+          ▾
+        </span>
+      </button>
+      {aberto && <div style={{ marginTop: 12 }}>{children}</div>}
+    </div>
+  );
+}
 
 function Bloco({ titulo, subtitulo, children, direita }) {
   return (
     <div style={{ ...caixa, minWidth: 0 }}>
-      <div style={{ display: "flex", alignItems: "baseline", gap: 10, marginBottom: 10 }}>
+      <div style={{ display: "flex", alignItems: "baseline", gap: "4px 10px", marginBottom: 10, flexWrap: "wrap" }}>
         <div style={{ fontWeight: 700 }}>{titulo}</div>
         {subtitulo && <div style={{ fontSize: 12, color: cor.textoSuave }}>{subtitulo}</div>}
         <div style={{ marginLeft: "auto" }}>{direita}</div>
@@ -45,7 +77,8 @@ function calcularRepasse({ valorBruto, valorLiquido, recebidoViaLoja, repassadoP
 
 /** Lançamento dos valores do Portal no período: conversão, bruto, líquido, recebido via loja e repassado. */
 function Lancamento({ dados, onSalvo }) {
-  const a = dados.atual || {};
+  // os valores do Portal são do iFood: com iFood + 99 somados, o formulário mostra só a parte do iFood
+  const a = dados.porPlataforma?.IFOOD || (dados.filtro === "TODAS" ? {} : dados.atual) || {};
   const [conv, setConv] = useState(a.conversao != null ? paraTexto(a.conversao * 100) : "");
   const [valores, setValores] = useState(() =>
     Object.fromEntries(CAMPOS_PORTAL.map((c) => [c.id, paraTexto(a[c.id])])));
@@ -105,7 +138,87 @@ function Lancamento({ dados, onSalvo }) {
   );
 }
 
-export default function BoletimLoja({ dados, onAtualizar, somenteLeitura = false }) {
+/** Conversão e novos clientes da 99 no período (Portal 99Food). */
+function Lancamento99({ dados, onSalvo }) {
+  const m = dados.porPlataforma?.["99FOOD"] || {};
+  const [conv, setConv] = useState(m.conversao != null ? paraTexto(m.conversao * 100) : "");
+  const [novos, setNovos] = useState(m.novosClientes != null ? String(m.novosClientes) : "");
+  const [msg, setMsg] = useState("");
+
+  async function salvar() {
+    const c = lerNumero(conv);
+    const n = lerNumero(novos);
+    if (Number.isNaN(c) || Number.isNaN(n)) {
+      setMsg("Confira os números (use vírgula para os decimais).");
+      return;
+    }
+    setMsg("Salvando...");
+    try {
+      await painelApi.salvarManual99({
+        chave: dados.chave, periodoTipo: dados.periodo.tipo, inicio: dados.periodo.inicio,
+        conversao: c == null ? null : c / 100, novosClientes: n == null ? null : Math.round(n),
+      });
+      setMsg("Salvo");
+      onSalvo();
+    } catch (e) {
+      setMsg(e.message);
+    }
+  }
+
+  const rotulo = { display: "grid", gap: 4, fontSize: 12, color: cor.textoSuave };
+  return (
+    <div style={{ display: "flex", gap: 12, alignItems: "flex-end", flexWrap: "wrap" }}>
+      <label style={rotulo}>Conversão 99 (%)
+        <input value={conv} onChange={(e) => setConv(e.target.value)} style={{ ...campo, width: 80 }} placeholder="12,5" />
+      </label>
+      <label style={rotulo}>Novos clientes 99
+        <input value={novos} onChange={(e) => setNovos(e.target.value)} style={{ ...campo, width: 90 }} placeholder="0" />
+      </label>
+      <button onClick={salvar} style={botao}>Salvar</button>
+      {msg && <span style={{ fontSize: 12, color: cor.textoSuave }}>{msg}</span>}
+    </div>
+  );
+}
+
+/** iFood × 99 no período: faturamento, pedidos, ticket e custo de cada plataforma e a fatia de cada uma. */
+function PorPlataforma({ porPlataforma }) {
+  const lista = Object.entries(porPlataforma || {});
+  const total = lista.reduce((s, [, m]) => s + (Number(m.faturamento) || 0), 0);
+  return (
+    <div style={{ display: "grid", gap: 12 }}>
+      <div style={{ display: "flex", height: 10, borderRadius: 5, overflow: "hidden", gap: 2, background: cor.grade }}>
+        {lista.map(([p, m]) => (
+          <div key={p} title={`${nomePlataforma(p)}: ${reais(m.faturamento)}`}
+               style={{ width: `${total ? ((Number(m.faturamento) || 0) / total) * 100 : 0}%`, background: corPlataforma(p) }} />
+        ))}
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(260px, 100%), 1fr))", gap: 12 }}>
+        {lista.map(([p, m]) => (
+          <div key={p} style={{ border: `1px solid ${cor.borda}`, borderLeft: `4px solid ${corPlataforma(p)}`, borderRadius: 10, padding: "10px 14px", display: "grid", gap: 6 }}>
+            <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
+              <b>{nomePlataforma(p)}</b>
+              <Selo fonte={m.fonte} />
+              <span style={{ marginLeft: "auto", fontSize: 12, color: cor.textoSuave }}>
+                {total ? percentual((Number(m.faturamento) || 0) / total) : "—"} do faturamento
+              </span>
+            </div>
+            <div style={{ display: "flex", gap: 16, flexWrap: "wrap", fontSize: 13 }}>
+              <span>Faturamento <b>{reais(m.faturamento, true)}</b></span>
+              <span>Pedidos <b>{inteiro(m.pedidos)}</b></span>
+              <span>Ticket <b>{reais(m.ticket)}</b></span>
+              <span>Custo <b>{percentual(m.custoPlataforma)}</b></span>
+              {m.conversao != null && <span>Conversão <b>{percentual(m.conversao)}</b></span>}
+              {m.novosClientes != null && <span>Novos clientes <b>{inteiro(m.novosClientes)}</b></span>}
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export default function BoletimLoja({ dados, onAtualizar, somenteLeitura = false, titulo, lojasSomadas }) {
+  const [verLojas, setVerLojas] = useState(false);
   if (!dados) return null;
   const a = dados.atual || {};
   const v = dados.variacao || {};
@@ -116,16 +229,51 @@ export default function BoletimLoja({ dados, onAtualizar, somenteLeitura = false
     .map((s, i) => (s.alteracaoCardapio ? { indice: i, rotulo: "Alteração de cardápio" } : null))
     .filter(Boolean);
   const conversaoBoa = a.conversao != null && a.conversao >= META_CONVERSAO;
+  const filtro = dados.filtro || "TODAS";
+  const plats = dados.plataformas || [];
+  const duas = plats.length > 1;
+  const so99 = filtro === "99FOOD" || (plats.length === 1 && plats[0] === "99FOOD");
+  const grupo = (dados.chave || "").includes(",");
+  const n99 = dados.porPlataforma?.["99FOOD"];
+  // conversão, novos clientes, tempo de entrega e perdas vêm só do iFood
+  const notaIfood = filtro === "TODAS" && duas ? "só iFood" : so99 ? "a 99 não informa" : undefined;
+  // conversão e novos clientes da 99 vêm do lançamento manual (Portal 99Food)
+  const nota99 = (tem) => (filtro === "TODAS" && duas ? (tem ? "iFood + 99" : "só iFood") : so99 ? (tem ? undefined : "lance abaixo") : undefined);
+  const juntar = (...n) => n.filter(Boolean).join(" · ") || undefined;
+  const mostrarSplit = filtro === "TODAS" && duas;
+  const seriesFat = mostrarSplit
+    ? [{ nome: "Total", cor: cor.total, valores: val("faturamento") },
+       { nome: "iFood", cor: cor.ifood, valores: serie.map((s) => s.faturamentoIfood ?? null) },
+       { nome: "99", cor: cor.n99, valores: serie.map((s) => s.faturamento99 ?? null) }]
+    : [{ nome: "Faturamento", cor: cor.serie1, valores: val("faturamento") },
+       { nome: "Repasse", cor: cor.serie2, valores: val("repasse") }];
   const rec = dados.recordes || {};
 
   return (
     <div style={{ display: "grid", gap: 16, minWidth: 0, gridTemplateColumns: "minmax(0, 1fr)" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-        <h2 style={{ margin: 0, fontSize: 22 }}>{dados.nome}</h2>
-        {dados.plataforma !== "IFOOD" && <span style={{ color: cor.amarelo, fontSize: 12 }}>{dados.plataforma}</span>}
+        <h2 style={{ margin: 0, fontSize: 22, overflowWrap: "anywhere" }}>
+          {grupo ? titulo || `${dados.chave.split(",").length} lojas somadas` : dados.nome}
+        </h2>
+        {grupo && (
+          <button type="button" onClick={() => setVerLojas((v) => !v)}
+                  style={{ fontSize: 12, color: cor.destaque, background: "none", border: "none", padding: 0, cursor: "pointer", fontWeight: 600 }}>
+            {verLojas ? "esconder lojas ▴" : `ver as ${dados.chave.split(",").length} lojas ▾`}
+          </button>
+        )}
+        {grupo && <span style={{ fontSize: 12, color: cor.textoSuave }}>ticket, repasse e custo recalculados sobre as somas</span>}
+        {plats.map((p) => <span key={p} style={seloPlataforma(p)}>{nomePlataforma(p)}</span>)}
+        {filtro !== "TODAS" && <span style={{ fontSize: 12, color: cor.textoSuave }}>mostrando só {nomePlataforma(filtro)}</span>}
         <Selo fonte={a.fonte} />
         <span style={{ color: cor.textoSuave, fontSize: 13 }}>Período: {rotuloPeriodo(dados.periodo)}</span>
       </div>
+      {grupo && verLojas && (
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: -6 }}>
+          {(lojasSomadas?.length ? lojasSomadas : String(dados.nome || "").split(" + ")).map((n, i) => (
+            <span key={i} style={{ fontSize: 12, padding: "3px 10px", borderRadius: 999, border: `1px solid ${cor.borda}`, background: cor.campo }}>{n}</span>
+          ))}
+        </div>
+      )}
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(140px, 100%), 1fr))", gap: 12 }}>
         <Cartao titulo="Faturamento" valor={reaisCurto(a.faturamento)} delta={variacao(v.faturamento)} nota="vs anterior" />
@@ -135,26 +283,33 @@ export default function BoletimLoja({ dados, onAtualizar, somenteLeitura = false
           titulo="Conversão"
           valor={percentual(a.conversao)}
           delta={variacao(v.conversao, { pontos: true })}
-          nota={a.conversao == null ? (somenteLeitura ? "ainda não lançada" : "lance abaixo") : conversaoBoa ? "✓ boa (meta 15%)" : "✕ abaixo da meta de 15%"}
+          nota={juntar(a.conversao == null ? (somenteLeitura || so99 ? "ainda não lançada" : "lance abaixo") : conversaoBoa ? "✓ boa (meta 15%)" : "✕ abaixo da meta de 15%", nota99(n99?.conversao != null))}
           destaque={a.conversao == null ? undefined : conversaoBoa ? "#9FD3B5" : "#F2B79B"}
         />
         <Cartao titulo="Cancelamentos" valor={inteiro(a.cancelamentos)} delta={variacao(v.cancelamentos, { inverso: true })} nota={percentual(a.taxaCancelamento)} />
-        <Cartao titulo="Novos clientes" valor={inteiro(a.novosClientes)} delta={variacao(v.novosClientes)} />
+        <Cartao titulo="Novos clientes" valor={inteiro(a.novosClientes)} delta={variacao(v.novosClientes)} nota={nota99(n99?.novosClientes != null)} />
         <Cartao titulo="Repasse" valor={reaisCurto(a.repasse)} delta={variacao(v.repasse)}
-                nota={a.repasse == null ? (somenteLeitura ? "ainda não lançado" : "lance abaixo") : "líquido + recebido via loja"} />
+                nota={a.repasse == null ? (so99 ? undefined : duas && filtro === "TODAS" ? "falta o repasse do iFood" : somenteLeitura ? "ainda não lançado" : "lance abaixo") : "líquido + recebido via loja"} />
         <Cartao titulo="Taxa de repasse" valor={percentual(a.taxaRepasse)} delta={variacao(v.taxaRepasse, { pontos: true })}
                 nota={a.taxaRepasse == null ? (a.repasse == null ? "lance o bruto e o líquido" : "falta o valor bruto") : "repasse ÷ bruto"} />
         <Cartao titulo="Custo da plataforma" valor={percentual(a.custoPlataforma)}
                 delta={variacao(v.custoPlataforma, { pontos: true, inverso: true })}
                 nota={a.custoPlataforma == null ? undefined : "1 − taxa de repasse"} />
-        <Cartao titulo="Tempo de entrega" valor={a.tempoEntrega != null ? `${Math.round(a.tempoEntrega)} min` : "—"} />
-        <Cartao titulo="Perda estimada" valor={reaisCurto(a.perdaEstimada)} nota={a.minutosFechada ? `${minutos(a.minutosFechada)} fechada` : "sem fechamentos"}
+        <Cartao titulo="Tempo de entrega" valor={a.tempoEntrega != null ? `${Math.round(a.tempoEntrega)} min` : "—"} nota={notaIfood} />
+        <Cartao titulo="Perda estimada" valor={reaisCurto(a.perdaEstimada)}
+                nota={so99 ? notaIfood : juntar(a.minutosFechada ? `${minutos(a.minutosFechada)} fechada` : "sem fechamentos", notaIfood)}
                 destaque={Number(a.perdaEstimada) > 0 ? "#F2B79B" : undefined} />
       </div>
 
-      {!somenteLeitura && (
-        <Bloco titulo="Valores do Portal no período" subtitulo="do Portal do Parceiro (Financeiro) — ficam salvos para este período">
-          <Lancamento key={`${dados.chave}-${dados.periodo.inicio}`} dados={dados} onSalvo={onAtualizar} />
+      {mostrarSplit && (
+        <Bloco titulo="iFood × 99" subtitulo={rotuloPeriodo(dados.periodo)}>
+          <PorPlataforma porPlataforma={dados.porPlataforma} />
+        </Bloco>
+      )}
+
+      {!somenteLeitura && !grupo && n99 && (
+        <Bloco titulo="Conversão e novos clientes da 99" subtitulo="do Portal 99Food — a API da 99 não traz esses números">
+          <Lancamento99 key={`99-${dados.chave}-${dados.periodo.inicio}`} dados={dados} onSalvo={onAtualizar} />
         </Bloco>
       )}
 
@@ -162,8 +317,7 @@ export default function BoletimLoja({ dados, onAtualizar, somenteLeitura = false
         <Bloco titulo="Faturamento" subtitulo={`últimos ${serie.length} períodos`}
                direita={<span style={{ fontSize: 12, color: cor.textoSuave }}>média {reaisCurto(rec.mediaFaturamento)} · recorde {reaisCurto(rec.recordeFaturamento)}</span>}>
           <GraficoLinha rotulos={rotulos} formato={(n, eixo) => (eixo ? reaisCurto(n) : reais(n, true))}
-                        series={[{ nome: "Faturamento", cor: cor.serie1, valores: val("faturamento") },
-                                 { nome: "Repasse", cor: cor.serie2, valores: val("repasse") }]}
+                        series={seriesFat}
                         marcas={marcasCardapio}
                         extras={(i) => {
                           const t = serie[i]?.metricas?.taxaRepasse;
@@ -193,17 +347,19 @@ export default function BoletimLoja({ dados, onAtualizar, somenteLeitura = false
       {dados.dias?.length > 0 && (
         <Bloco titulo="Faturamento por dia" subtitulo={rotuloPeriodo(dados.periodo)}>
           <GraficoBarras formato={(n, eixo) => (eixo ? reaisCurto(n) : reais(n))}
-                         itens={dados.dias.map((d) => ({ rotulo: dataCurta(d.dia), valor: d.faturamento, dica: `${dataCurta(d.dia)} · ${d.pedidos} pedidos` }))} />
+                         partes={mostrarSplit ? [{ nome: "iFood", cor: cor.ifood }, { nome: "99", cor: cor.n99 }] : undefined}
+                         itens={dados.dias.map((d) => ({ rotulo: dataCurta(d.dia), valor: d.faturamento, dica: `${dataCurta(d.dia)} · ${d.pedidos} pedidos`,
+                           partes: [{ nome: "iFood", cor: cor.ifood, valor: d.faturamentoIfood }, { nome: "99", cor: cor.n99, valor: d.faturamento99 }] }))} />
         </Bloco>
       )}
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(380px, 100%), 1fr))", gap: 16 }}>
         {dados.curva?.length > 0 && (
-          <Bloco titulo="Quando a loja vende" subtitulo="venda média por dia e hora (últimas semanas) — base do cálculo de perdas">
+          <Bloco titulo="Quando a loja vende" subtitulo="venda média no iFood por dia e hora (últimas semanas) — base do cálculo de perdas">
             <MapaCalor dados={dados.curva} formato={(n) => reais(n, true)} />
           </Bloco>
         )}
-        <Bloco titulo="Fechamentos no período" subtitulo="loja fechada ou pausada (monitor) × venda média daquela hora">
+        <Bloco titulo="Fechamentos no período" subtitulo="loja fechada ou pausada no iFood (monitor) × venda média daquela hora">
           {(dados.incidentes || []).length === 0 && <div style={{ color: cor.textoSuave, fontSize: 13 }}>Nenhum fechamento registrado.</div>}
           {(dados.incidentes || []).map((i, k) => (
             <div key={k} style={{ display: "flex", gap: 10, fontSize: 13, padding: "6px 0", borderTop: `1px solid ${cor.grade}` }}>
@@ -216,6 +372,13 @@ export default function BoletimLoja({ dados, onAtualizar, somenteLeitura = false
           ))}
         </Bloco>
       </div>
+
+      {!somenteLeitura && !so99 && !grupo && (
+        <BlocoRecolhivel titulo="Valores do Portal no período (iFood)" chave={CHAVE_PORTAL_ABERTO}
+                         subtitulo="do Portal do Parceiro (Financeiro) — ficam salvos para este período">
+          <Lancamento key={`${dados.chave}-${dados.periodo.inicio}`} dados={dados} onSalvo={onAtualizar} />
+        </BlocoRecolhivel>
+      )}
     </div>
   );
 }

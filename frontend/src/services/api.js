@@ -561,9 +561,14 @@ export async function baixarPlanilhaCustos(lojaId, nomeArquivo) {
 }
 
 export const painelApi = {
-  carteira: (tipo, inicio) => requisicao("GET", `/painel/carteira${query({ tipo, inicio })}`),
-  loja: (chave, tipo, inicio, quantos) => requisicao("GET", `/painel/loja${query({ chave, tipo, inicio, quantos })}`),
+  carteira: (tipo, inicio, plataforma, inativas) =>
+    requisicao("GET", `/painel/carteira${query({ tipo, inicio, plataforma, inativas: inativas ? "true" : undefined })}`),
+  lojasInativas: () => requisicao("GET", "/painel/lojas-inativas"),
+  marcarInativas: (chaves, inativa) => requisicao("POST", "/painel/lojas-inativas", { chaves, inativa }),
+  loja: (chave, tipo, inicio, quantos, plataforma) =>
+    requisicao("GET", `/painel/loja${query({ chave, tipo, inicio, quantos, plataforma })}`),
   salvarManual: (dados) => requisicao("PUT", "/painel/manual", dados),
+  salvarManual99: (dados) => requisicao("PUT", "/painel/manual99", dados),
   status: () => requisicao("GET", "/painel/status"),
   coletar: () => requisicao("POST", "/painel/coletar"),
   coletarLoja: (merchantId) => requisicao("POST", `/painel/coletar/${encodeURIComponent(merchantId)}`),
@@ -571,6 +576,15 @@ export const painelApi = {
   operacoesBi: () => requisicao("GET", "/painel/operacoes-bi"),
   vincularOperacao: (idOperacao, merchantId) => requisicao("PUT", `/painel/operacoes-bi/${idOperacao}`, { merchantId }),
   enviarRelatorio: (arquivo) => enviarArquivo("/painel/base/relatorio", arquivo),
+};
+
+// Clientes (donos) e as lojas de cada um
+export const clientesApi = {
+  listar: () => requisicao("GET", "/painel/clientes"),
+  criar: (nome, chaves) => requisicao("POST", "/painel/clientes", { nome, chaves }),
+  atualizar: (id, dados) => requisicao("PUT", `/painel/clientes/${id}`, dados),
+  apagar: (id) => requisicao("DELETE", `/painel/clientes/${id}`),
+  importarBi: () => requisicao("POST", "/painel/clientes/importar-bi"),
 };
 
 // Base histórica (banco "pedidos")
@@ -589,8 +603,12 @@ export const baseApi = {
 export const food99Api = {
   situacao: () => requisicao("GET", "/painel/99food/situacao"),
   link: () => requisicao("POST", "/painel/99food/link-autorizacao"),
+  diagnostico: () => requisicao("GET", "/painel/99food/diagnostico"),
   coletar: (de, ate) => requisicao("POST", `/painel/99food/coletar${query({ de, ate })}`),
   dias: (de, ate) => requisicao("GET", `/painel/99food/dias${query({ de, ate })}`),
+  vinculos: () => requisicao("GET", "/painel/99food/vinculos"),
+  vincular: (shopId, chave) => requisicao("PUT", `/painel/99food/vinculos/${encodeURIComponent(shopId)}`, { chave }),
+  vincularAutomatico: () => requisicao("POST", "/painel/99food/vinculos/automatico"),
 };
 
 /** Envia um arquivo (multipart). */

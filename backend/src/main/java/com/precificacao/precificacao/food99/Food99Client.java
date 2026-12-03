@@ -32,6 +32,7 @@ public class Food99Client {
 
     static final String TOKEN = "/v3/auth/authtoken/signIn";
     static final String LOJAS = "/v1/shop/shop/list";
+    static final String AUTORIZADAS = "/v3/auth/authorization/getAuthorizedShops";
     static final String LINK_AUTORIZACAO = "/v1/auth/authorizationpage/getUrl";
     static final String EXTRATO = "/v3/finance/finance/getShopBillDetail";
     static final DateTimeFormatter DATA = DateTimeFormatter.BASIC_ISO_DATE;
@@ -60,26 +61,105 @@ public class Food99Client {
 
     // ------------------------------------------------------------------ chamadas
 
+    /**
+     * Lojas do app. A lista de vinculadas (v1 shop/list, em "shop_list") é a base: todas ali estão vinculadas e ela
+     * vem completa numa página só. Os nomes vêm da lista de autorizadas (v3 getAuthorizedShops, até 15 por página),
+     * página a página e sem derrubar a coleta se uma página falhar (com 18 lojas a 2ª página falhava e as lojas
+     * ficavam sem nome). Loja que só aparece na v3 entra com o bound_flag dela.
+     */
     public List<Loja> lojas() {
+        Map<String, Loja> porId = new LinkedHashMap<>();
+        RuntimeException erroV1 = null;
+        try {
+            for (Loja l : paginar(LOJAS, 100, s -> new Loja(s.path("shop_id").asText(), texto(s, "app_shop_id"),
+                    texto(s, "shop_name"), !s.has("bound_flag") || s.path("bound_flag").asInt(0) == 1), false)) {
+                porId.put(l.shopId(), l);
+            }
+        } catch (RuntimeException e) {
+            erroV1 = e;
+        }
+        List<Loja> v3 = paginar(AUTORIZADAS, 15, s -> new Loja(s.path("shop_id").asText(), texto(s, "app_shop_id"),
+                texto(s, "shop_name"), s.path("bound_flag").asInt(0) == 1), true);
+        if (porId.isEmpty() && v3.isEmpty() && erroV1 != null) {
+            throw erroV1;
+        }
+        for (Loja n : v3) {
+            Loja b = porId.get(n.shopId());
+            porId.put(n.shopId(), b == null ? n : new Loja(b.shopId(), b.appShopId() != null ? b.appShopId() : n.appShopId(),
+                    n.nome() != null ? n.nome() : b.nome(), b.vinculada()));
+        }
+        return new ArrayList<>(porId.values());
+    }
+
+    /** @param tolerante se true, uma página com erro encerra a leitura e devolve o que já veio, em vez de falhar */
+    private List<Loja> paginar(String caminho, int tamanho, java.util.function.Function<JsonNode, Loja> ler,
+                               boolean tolerante) {
         List<Loja> out = new ArrayList<>();
         int pagina = 1;
-        int total;
+        int paginas;
         do {
+            if (pagina > 1) {
+                try {
+                    Thread.sleep(1100); // limite de chamadas por segundo da 99
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
             Map<String, Object> p = new LinkedHashMap<>();
             p.put("app_id", appId());
             p.put("page_no", pagina);
-            p.put("page_size", 100);
+            p.put("page_size", tamanho);
             p.put("timestamp", clock.instant().getEpochSecond());
             p.put("sign", assinar(p, props.appSecret()));
-            JsonNode d = dados(api.post(LOJAS, p, null), LOJAS);
-            for (JsonNode s : d.path("shops")) {
-                String app = s.path("app_shop_id").asText("");
-                out.add(new Loja(s.path("shop_id").asText(), app.isBlank() ? null : app, s.path("shop_name").asText(null),
-                        s.path("bound_flag").asInt(0) == 1));
+            JsonNode d;
+            try {
+                d = dados(api.post(caminho, p, null), caminho);
+            } catch (RuntimeException e) {
+                if (!tolerante) {
+                    throw e;
+                }
+                break;
             }
-            total = d.path("total_page").asInt(1);
+            JsonNode lista = d.has("shops") ? d.path("shops") : d.path("shop_list");
+            lista.forEach(s -> out.add(ler.apply(s)));
+            if (d.has("total_page")) {
+                paginas = d.path("total_page").asInt(1);
+            } else {
+                int total = d.path("total").asInt(d.path("total_cnt").asInt(lista.size()));
+                paginas = Math.max(1, (total + tamanho - 1) / tamanho);
+            }
             pagina++;
-        } while (pagina <= total);
+        } while (pagina <= paginas && pagina <= 50);
+        return out;
+    }
+
+    private static String texto(JsonNode s, String campo) {
+        String v = s.path(campo).asText("");
+        return v.isBlank() ? null : v;
+    }
+
+    /**
+     * Diagnóstico: respostas cruas da 99 para a lista de lojas vinculadas (v1) e autorizadas (v3), sem os telefones
+     * das lojas. Só para a equipe conferir o formato quando a coleta não acha as lojas.
+     */
+    public Map<String, Object> diagnostico() {
+        Map<String, Object> out = new LinkedHashMap<>();
+        for (String caminho : List.of(LOJAS, AUTORIZADAS)) {
+            Map<String, Object> p = new LinkedHashMap<>();
+            p.put("app_id", appId());
+            p.put("page_no", 1);
+            p.put("page_size", caminho.equals(LOJAS) ? 100 : 15);
+            p.put("timestamp", clock.instant().getEpochSecond());
+            p.put("sign", assinar(p, props.appSecret()));
+            try {
+                JsonNode r = api.post(caminho, p, null).deepCopy();
+                r.findParents("shop_phone").forEach(n -> ((com.fasterxml.jackson.databind.node.ObjectNode) n).remove("shop_phone"));
+                out.put(caminho, r);
+            } catch (RuntimeException e) {
+                out.put(caminho, "erro: " + e.getMessage());
+            }
+        }
         return out;
     }
 

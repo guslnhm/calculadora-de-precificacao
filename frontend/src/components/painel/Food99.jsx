@@ -12,10 +12,80 @@ function quando(v) {
   return new Date(v).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
 
+/** Loja da 99 → loja do painel, para o boletim somar iFood e 99 (ou mostrar só a 99). */
+function VinculosPainel() {
+  const [dados, setDados] = useState(null);
+  const [msg, setMsg] = useState("");
+
+  const carregar = useCallback(() => {
+    food99Api.vinculos().then(setDados).catch((e) => setMsg(e.message));
+  }, []);
+
+  useEffect(() => {
+    carregar();
+  }, [carregar]);
+
+  async function trocar(shopId, chave) {
+    setMsg("Salvando...");
+    try {
+      await food99Api.vincular(shopId, chave);
+      setMsg("Vínculo salvo");
+      carregar();
+    } catch (e) {
+      setMsg(e.message);
+    }
+  }
+
+  async function automatico() {
+    setMsg("Procurando pelo nome...");
+    try {
+      const r = await food99Api.vincularAutomatico();
+      setMsg(`${r.vinculadas} loja(s) ligadas a uma loja do painel`);
+      carregar();
+    } catch (e) {
+      setMsg(e.message);
+    }
+  }
+
+  const vinculos = dados?.vinculos || [];
+  const opcoes = dados?.opcoes || [];
+  return (
+    <div style={{ ...caixa, display: "grid", gap: 10 }}>
+      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+        <div style={{ fontWeight: 700 }}>Lojas no boletim</div>
+        <span style={{ fontSize: 12, color: cor.textoSuave }}>
+          ligue cada loja da 99 à mesma loja do iFood para o boletim somar as duas; sem par, ela aparece sozinha como loja da 99
+        </span>
+        <button style={{ ...botao, marginLeft: "auto", background: cor.campo, border: `1px solid ${cor.bordaCampo}` }} onClick={automatico}>
+          Ligar pelo nome
+        </button>
+      </div>
+      {msg && <div style={{ fontSize: 12, color: cor.textoSuave }}>{msg}</div>}
+      {vinculos.length === 0 && <div style={{ fontSize: 13, color: cor.textoSuave }}>Nenhuma loja da 99 coletada ainda.</div>}
+      {vinculos.map((v) => (
+        <div key={v.shopId} style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", fontSize: 13,
+                                     padding: "6px 0", borderTop: `1px solid ${cor.grade}` }}>
+          <span style={{ fontWeight: 600, minWidth: 220 }}>{v.nome || v.shopId}</span>
+          <span style={{ color: cor.textoSuave }}>→</span>
+          <select value={v.chave?.startsWith("99:") ? "" : v.chave || ""} onChange={(e) => trocar(v.shopId, e.target.value)}
+                  style={{ ...campo, maxWidth: 340 }}>
+            <option value="">Só 99 (loja separada)</option>
+            {opcoes.map((o) => <option key={o.chave} value={o.chave}>{o.nome}</option>)}
+          </select>
+          <span style={{ fontSize: 11, color: v.metodo === "MANUAL" ? cor.verde : cor.textoSuave }}>
+            {v.metodo === "MANUAL" ? "definido à mão" : v.metodo === "NOME" ? "pelo nome — confira" : "sem par"}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function Food99() {
   const [sit, setSit] = useState(null);
   const [dias, setDias] = useState([]);
   const [link, setLink] = useState("");
+  const [diag, setDiag] = useState(null);
   const [msg, setMsg] = useState("");
   const [erro, setErro] = useState("");
   const hoje = new Date();
@@ -39,13 +109,18 @@ export default function Food99() {
   const porLoja = useMemo(() => {
     const m = new Map();
     for (const d of dias) {
-      const a = m.get(d.shopId) || { loja: d.loja, pedidos: 0, cancelados: 0, valorItens: 0, liquido: 0, comissao: 0, taxas: 0, dias: 0 };
+      const a = m.get(d.shopId) || { loja: d.loja, pedidos: 0, cancelados: 0, valorItens: 0, liquido: 0, comissao: 0, taxas: 0,
+        ofertas: 0, offline: 0, outros: 0, dias: 0 };
       a.pedidos += d.pedidos;
       a.cancelados += d.cancelados;
       a.valorItens += Number(d.valorItens);
       a.liquido += Number(d.liquido);
       a.comissao += Number(d.comissao);
       a.taxas += Number(d.taxaPagamento) + Number(d.taxaEntrega);
+      a.ofertas += Number(d.descontoLoja) + Number(d.subsidio99);
+      // a 99 manda o recebido direto (vale/dinheiro) negativo, como desconto do repasse; aqui entra como valor recebido
+      a.offline += Math.abs(Number(d.valeRefeicao)) + Math.abs(Number(d.dinheiro));
+      a.outros += Number(d.outrosLancamentos);
       a.dias += 1;
       m.set(d.shopId, a);
     }
@@ -114,6 +189,25 @@ export default function Food99() {
           </button>
         </div>
         {msg && <div style={{ fontSize: 13, color: cor.verde }}>{msg}</div>}
+        {sit?.ultimaColeta?.quando && (
+          <div style={{ fontSize: 12, color: cor.textoSuave }}>
+            Última coleta {quando(sit.ultimaColeta.quando)}: {sit.ultimaColeta.lojas} loja(s) vinculada(s) lida(s),{" "}
+            {sit.ultimaColeta.lancamentos} lançamento(s)
+            {(sit.ultimaColeta.erros || []).map((e) => (
+              <div key={e} style={{ color: cor.ruim, wordBreak: "break-word" }}>{e}</div>
+            ))}
+          </div>
+        )}
+        <div>
+          <button style={{ ...botao, background: cor.campo, border: `1px solid ${cor.bordaCampo}` }}
+                  onClick={() => food99Api.diagnostico().then(setDiag).catch((e) => setErro(e.message))}>
+            Diagnóstico (resposta da 99)
+          </button>
+        </div>
+        {diag && (
+          <pre style={{ fontSize: 11, whiteSpace: "pre-wrap", wordBreak: "break-all", background: cor.campo, padding: 10,
+                        borderRadius: 8, maxHeight: 400, overflow: "auto" }}>{JSON.stringify(diag, null, 2)}</pre>
+        )}
         {(sit?.lojas || []).length === 0 && <div style={{ fontSize: 13, color: cor.textoSuave }}>Nenhuma loja ainda. Rode uma coleta depois que a loja autorizar.</div>}
         {(sit?.lojas || []).map((l) => (
           <div key={l.shop_id} style={{ fontSize: 13, display: "flex", gap: 8, flexWrap: "wrap" }}>
@@ -124,6 +218,8 @@ export default function Food99() {
           </div>
         ))}
       </div>
+
+      <VinculosPainel />
 
       <div style={{ ...caixa, display: "grid", gap: 10 }}>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
@@ -136,7 +232,8 @@ export default function Food99() {
           </button>
         </div>
         <div style={{ fontSize: 12, color: cor.textoSuave }}>
-          Valores da 99 (Get Bill Data). A 99 libera com até 2 dias de atraso. Ainda em conferência contra o Portal da 99 na loja teste.
+          Valores da 99 (Get Bill Data), por data do pedido; a 99 libera com até 2 dias de atraso. Conferido com o
+          Portal da 99 (Placid, novembro). Custo = 1 − (repasse + recebido direto pela loja) ÷ valor dos itens.
         </div>
         {erro && <div style={{ color: cor.ruim, fontSize: 13 }}>{erro}</div>}
         {porLoja.length === 0 ? (
@@ -150,9 +247,12 @@ export default function Food99() {
                   <th style={{ padding: 6 }}>Pedidos</th>
                   <th style={{ padding: 6 }}>Cancelados</th>
                   <th style={{ padding: 6 }}>Valor dos itens</th>
+                  <th style={{ padding: 6 }}>Ofertas da loja</th>
                   <th style={{ padding: 6 }}>Comissão</th>
                   <th style={{ padding: 6 }}>Taxas</th>
-                  <th style={{ padding: 6 }}>Líquido</th>
+                  <th style={{ padding: 6 }}>Outros</th>
+                  <th style={{ padding: 6 }}>Repasse da 99</th>
+                  <th style={{ padding: 6 }}>Recebido direto</th>
                   <th style={{ padding: 6 }}>Custo 99</th>
                 </tr>
               </thead>
@@ -163,10 +263,13 @@ export default function Food99() {
                     <td style={{ padding: 6 }}>{inteiro(l.pedidos)}</td>
                     <td style={{ padding: 6 }}>{inteiro(l.cancelados)}</td>
                     <td style={{ padding: 6 }}>{reais(l.valorItens)}</td>
+                    <td style={{ padding: 6 }}>{reais(l.ofertas)}</td>
                     <td style={{ padding: 6 }}>{reais(l.comissao)}</td>
                     <td style={{ padding: 6 }}>{reais(l.taxas)}</td>
+                    <td style={{ padding: 6 }}>{reais(l.outros)}</td>
                     <td style={{ padding: 6 }}>{reais(l.liquido)}</td>
-                    <td style={{ padding: 6 }}>{l.valorItens > 0 ? percentual(1 - l.liquido / l.valorItens) : "—"}</td>
+                    <td style={{ padding: 6 }}>{reais(l.offline)}</td>
+                    <td style={{ padding: 6 }}>{l.valorItens > 0 ? percentual(1 - (l.liquido + l.offline) / l.valorItens) : "—"}</td>
                   </tr>
                 ))}
               </tbody>

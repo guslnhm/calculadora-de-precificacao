@@ -238,4 +238,84 @@ class PainelCalculosTest {
         assertThat(PainelService.Portal.de(null, bi(null, "100", null, null, null)).taxa()).isNull();
         assertThat(PainelService.Portal.de(null, null).repasse()).isNull();
     }
+
+    @Test
+    void numerosDa99PelaApiESomaComIfood() {
+        LocalDate d = LocalDate.parse("2026-11-02");
+        PainelService.Metricas n99 = PainelService.de99(List.of(
+                new Fonte99.Dia99("m1", d, 10, 1, new BigDecimal("400.00"), new BigDecimal("280.00"), new BigDecimal("20.00")),
+                new Fonte99.Dia99("m1", d.plusDays(1), 5, 0, new BigDecimal("100.00"), new BigDecimal("70.00"), BigDecimal.ZERO)));
+        assertThat(n99.pedidos()).isEqualTo(15);
+        assertThat(n99.faturamento()).isEqualByComparingTo("500.00");
+        assertThat(n99.repasse()).isEqualByComparingTo("370.00");
+        assertThat(n99.custoPlataforma()).isNotNull();
+
+        PainelService.Metricas soma = PainelService.somarPlataformas(null, n99);
+        assertThat(soma).isSameAs(n99);
+
+        PainelService.Periodo s = PainelService.semana(d);
+        java.util.Map<PainelService.Periodo, java.util.Map<String, PainelService.Metricas[]>> porPlat = new java.util.LinkedHashMap<>();
+        porPlat.put(s, new java.util.LinkedHashMap<>(java.util.Map.of(
+                "m1", new PainelService.Metricas[]{n99, n99},
+                "99:x", new PainelService.Metricas[]{null, n99},
+                "m2", new PainelService.Metricas[]{n99, null})));
+        assertThat(PainelService.escolher(porPlat, PainelService.FOOD99).get(s)).containsOnlyKeys("m1", "99:x");
+        assertThat(PainelService.escolher(porPlat, PainelService.IFOOD).get(s)).containsOnlyKeys("m1", "m2");
+        assertThat(PainelService.escolher(porPlat, PainelService.TODAS).get(s).get("m1").pedidos()).isEqualTo(30);
+        assertThat(PainelService.escolher(porPlat, PainelService.TODAS).get(s).get("m1").faturamento()).isEqualByComparingTo("1000.00");
+        assertThat(PainelService.plataformas(porPlat, "m1")).containsExactly(PainelService.IFOOD, PainelService.FOOD99);
+        assertThat(PainelService.plataformas(porPlat, "99:x")).containsExactly(PainelService.FOOD99);
+    }
+
+    @Test
+    void somaIfoodE99SemCancelamentosNasDuas() {
+        assertThat(PainelService.soma((Integer) null, (Integer) null)).isNull();
+        assertThat(PainelService.soma(2, (Integer) null)).isEqualTo(2);
+        assertThat(PainelService.soma((Integer) null, 3)).isEqualTo(3);
+        PainelService.Metricas ifood = new PainelService.Metricas("BI", 256, new BigDecimal("12281.50"), null, null, null,
+                197, null, new BigDecimal("7797.68"), null, null, 0L, BigDecimal.ZERO, false, false,
+                new BigDecimal("12425.30"), new BigDecimal("7797.68"), BigDecimal.ZERO, BigDecimal.ZERO, null, null);
+        PainelService.Metricas n99 = new PainelService.Metricas("BI", 393, new BigDecimal("25583.20"), null, null, null,
+                363, null, new BigDecimal("13671.86"), null, null, null, null, false, false,
+                new BigDecimal("25583.20"), new BigDecimal("13671.86"), BigDecimal.ZERO, BigDecimal.ZERO, null, null);
+        PainelService.Metricas t = PainelService.somarPlataformas(ifood, n99);
+        assertThat(t.pedidos()).isEqualTo(649);
+        assertThat(t.cancelamentos()).isNull();
+        assertThat(t.taxaCancelamento()).isNull();
+    }
+
+    private static PainelService.Metricas met(int ped, String fat, String conv, Integer novos, String repasse, String bruto,
+                                              String tempo) {
+        return new PainelService.Metricas("BI", ped, new BigDecimal(fat), null, 1, null, novos,
+                conv == null ? null : new BigDecimal(conv), repasse == null ? null : new BigDecimal(repasse),
+                tempo == null ? null : new BigDecimal(tempo), null, 0L, BigDecimal.ZERO, false, false,
+                bruto == null ? null : new BigDecimal(bruto), repasse == null ? null : new BigDecimal(repasse),
+                BigDecimal.ZERO, null, null, null);
+    }
+
+    @Test
+    void somaDeLojasRecalculaTicketRepasseECusto() {
+        PainelService.Metricas a = met(100, "6000", "0.20", 50, "3600", "6000", "40");
+        PainelService.Metricas b = met(300, "12000", "0.10", 30, "6000", "12000", "30");
+        PainelService.Metricas t = PainelService.somarLojas(java.util.Arrays.asList(a, null, b));
+        assertThat(t.pedidos()).isEqualTo(400);
+        assertThat(t.faturamento()).isEqualByComparingTo("18000");
+        assertThat(t.ticket()).isEqualByComparingTo("45.00");
+        assertThat(t.repasse()).isEqualByComparingTo("9600");
+        assertThat(t.taxaRepasse()).isEqualByComparingTo("0.5333");
+        assertThat(t.custoPlataforma()).isEqualByComparingTo("0.4667");
+        assertThat(t.novosClientes()).isEqualTo(80);
+        assertThat(t.cancelamentos()).isEqualTo(2);
+        // visitas: 100/0,20 = 500 e 300/0,10 = 3000 -> 400/3500
+        assertThat(t.conversao()).isEqualByComparingTo("0.1143");
+        // tempo ponderado pelos pedidos: (40*100 + 30*300)/400
+        assertThat(t.tempoEntrega()).isEqualByComparingTo("32.5");
+
+        PainelService.Metricas semRepasse = met(10, "500", null, null, null, null, null);
+        PainelService.Metricas t2 = PainelService.somarLojas(List.of(a, semRepasse));
+        assertThat(t2.repasse()).isNull();
+        assertThat(t2.custoPlataforma()).isNull();
+        assertThat(t2.conversao()).isNull();
+        assertThat(PainelService.chavesDoGrupo(" a, b,a ,,")).containsExactly("a", "b");
+    }
 }
