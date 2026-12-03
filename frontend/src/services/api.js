@@ -611,6 +611,44 @@ export const food99Api = {
   vincularAutomatico: () => requisicao("POST", "/painel/99food/vinculos/automatico"),
 };
 
+/** Financeiro iFood (módulo Financial). */
+export const financeiroApi = {
+  situacao: () => requisicao("GET", "/painel/ifood-fin/situacao"),
+  coletar: (de, ate) => requisicao("POST", `/painel/ifood-fin/coletar${query({ de, ate })}`),
+  resumo: (merchantId, de, ate) => requisicao("GET", `/painel/ifood-fin/resumo${query({ merchantId, de, ate })}`),
+  pedirConciliacao: (merchantId, competencia) => requisicao("POST", "/painel/ifood-fin/conciliacao", { merchantId, competencia }),
+  atualizarConciliacao: (merchantId, competencia) =>
+    requisicao("POST", "/painel/ifood-fin/conciliacao/atualizar", { merchantId, competencia }),
+  baixarCsv: (merchantId, tipo, de, ate) =>
+    baixarArquivo(`/painel/ifood-fin/csv${query({ merchantId, tipo, de, ate })}`, `${tipo}-${de}-a-${ate}.csv`),
+  baixarConciliacao: (merchantId, competencia) =>
+    baixarArquivo(`/painel/ifood-fin/conciliacao.csv${query({ merchantId, competencia })}`, `conciliacao-${competencia}.csv`),
+};
+
+/** Baixa um arquivo autenticado e abre o "salvar como" do navegador. */
+async function baixarArquivo(caminho, nome) {
+  const response = await fetch(`${API_BASE_URL}${caminho}`, { headers: getHeaders() });
+  if (!response.ok) {
+    let msg = `Erro ${response.status} ao baixar`;
+    try {
+      const b = await response.json();
+      msg = b.mensagem || b.erro || msg;
+    } catch {
+      /* corpo não é JSON */
+    }
+    throw new Error(msg);
+  }
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = nome;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
 /** Envia um arquivo (multipart). */
 async function enviarArquivo(caminho, arquivo) {
   const form = new FormData();
