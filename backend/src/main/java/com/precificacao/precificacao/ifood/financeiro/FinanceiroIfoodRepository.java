@@ -1,0 +1,210 @@
+package com.precificacao.precificacao.ifood.financeiro;
+
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.sql.Date;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+@Repository
+public class FinanceiroIfoodRepository {
+
+    private final JdbcTemplate jdbc;
+
+    public FinanceiroIfoodRepository(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    private static Date d(LocalDate x) {
+        return x == null ? null : Date.valueOf(x);
+    }
+
+    @Transactional
+    public void salvarVendas(String merchantId, List<LeitorFinanceiro.Venda> vendas) {
+        for (LeitorFinanceiro.Venda v : vendas) {
+            jdbc.update("""
+                    INSERT INTO ifood_fin_venda (merchant_id, sale_id, short_id, criado_em, dia, status, canal, tipo_entrega,
+                        itens, taxa_entrega, taxa_servico, beneficio_ifood, beneficio_loja, beneficio_outros, comissao,
+                        taxa_pagamento, outros, saldo, pagamento, responsavel, repasse_previsto, json, atualizado_em)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, now())
+                    ON CONFLICT (merchant_id, sale_id) DO UPDATE SET short_id = EXCLUDED.short_id, criado_em = EXCLUDED.criado_em,
+                        dia = EXCLUDED.dia, status = EXCLUDED.status, canal = EXCLUDED.canal, tipo_entrega = EXCLUDED.tipo_entrega,
+                        itens = EXCLUDED.itens, taxa_entrega = EXCLUDED.taxa_entrega, taxa_servico = EXCLUDED.taxa_servico,
+                        beneficio_ifood = EXCLUDED.beneficio_ifood, beneficio_loja = EXCLUDED.beneficio_loja,
+                        beneficio_outros = EXCLUDED.beneficio_outros, comissao = EXCLUDED.comissao,
+                        taxa_pagamento = EXCLUDED.taxa_pagamento, outros = EXCLUDED.outros, saldo = EXCLUDED.saldo,
+                        pagamento = EXCLUDED.pagamento, responsavel = EXCLUDED.responsavel,
+                        repasse_previsto = EXCLUDED.repasse_previsto, json = EXCLUDED.json, atualizado_em = now()""",
+                    merchantId, v.saleId(), v.shortId(), v.criadoEm(), d(v.dia()), v.status(), v.canal(), v.tipoEntrega(),
+                    v.itens(), v.taxaEntrega(), v.taxaServico(), v.beneficioIfood(), v.beneficioLoja(),
+                    v.beneficioOutros(), v.comissao(), v.taxaPagamento(), v.outros(), v.saldo(), v.pagamento(),
+                    v.responsavel(), d(v.repassePrevisto()), v.json());
+        }
+    }
+
+    @Transactional
+    public void salvarEventos(String merchantId, List<LeitorFinanceiro.Evento> eventos) {
+        for (LeitorFinanceiro.Evento e : eventos) {
+            jdbc.update("""
+                    INSERT INTO ifood_fin_evento (merchant_id, chave, nome, descricao, gatilho, competencia, periodo_inicio,
+                        periodo_fim, ref_tipo, ref_id, ref_data, impacto, valor, base_calculo, repasse_previsto, pagamento,
+                        responsavel, json, atualizado_em)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, now())
+                    ON CONFLICT (merchant_id, chave) DO UPDATE SET atualizado_em = now()""",
+                    merchantId, e.chave(), e.nome(), e.descricao(), e.gatilho(), e.competencia(), d(e.periodoInicio()),
+                    d(e.periodoFim()), e.refTipo(), e.refId(), e.refData(), e.impacto(), e.valor(), e.baseCalculo(),
+                    d(e.repassePrevisto()), e.pagamento(), e.responsavel(), e.json());
+        }
+    }
+
+    @Transactional
+    public void salvarRepasses(String merchantId, List<LeitorFinanceiro.Repasse> repasses) {
+        for (LeitorFinanceiro.Repasse r : repasses) {
+            jdbc.update("""
+                    INSERT INTO ifood_fin_repasse (merchant_id, item_id, apuracao_inicio, apuracao_fim, tipo, valor, status,
+                        data_pagamento, transacao, banco, origens, atualizado_em)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?, now())
+                    ON CONFLICT (merchant_id, item_id, apuracao_inicio) DO UPDATE SET apuracao_fim = EXCLUDED.apuracao_fim,
+                        tipo = EXCLUDED.tipo, valor = EXCLUDED.valor, status = EXCLUDED.status,
+                        data_pagamento = EXCLUDED.data_pagamento, transacao = EXCLUDED.transacao, banco = EXCLUDED.banco,
+                        origens = EXCLUDED.origens, atualizado_em = now()""",
+                    merchantId, r.itemId(), d(r.apuracaoInicio() == null ? LocalDate.of(1970, 1, 1) : r.apuracaoInicio()),
+                    d(r.apuracaoFim()), r.tipo(), r.valor(), r.status(), d(r.dataPagamento()), r.transacao(), r.banco(),
+                    r.origens());
+        }
+    }
+
+    @Transactional
+    public void salvarAntecipacoes(String merchantId, List<LeitorFinanceiro.Antecipacao> lista) {
+        for (LeitorFinanceiro.Antecipacao a : lista) {
+            jdbc.update("""
+                    INSERT INTO ifood_fin_antecipacao (merchant_id, chave, apuracao_inicio, apuracao_fim, tipo, status,
+                        valor_original, valor_antecipado, taxa_valor, taxa_percentual, data_original, data_antecipada, json,
+                        atualizado_em)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?, now())
+                    ON CONFLICT (merchant_id, chave) DO UPDATE SET status = EXCLUDED.status, atualizado_em = now()""",
+                    merchantId, a.chave(), d(a.apuracaoInicio()), d(a.apuracaoFim()), a.tipo(), a.status(),
+                    a.valorOriginal(), a.valorAntecipado(), a.taxaValor(), a.taxaPercentual(), d(a.dataOriginal()),
+                    d(a.dataAntecipada()), a.json());
+        }
+    }
+
+    public void coletaOk(String merchantId, String nome, LocalDate de, LocalDate ate, OffsetDateTime quando) {
+        jdbc.update("""
+                INSERT INTO ifood_fin_coleta (merchant_id, nome, ultima_coleta, de, ate, erro) VALUES (?,?,?,?,?,NULL)
+                ON CONFLICT (merchant_id) DO UPDATE SET nome = EXCLUDED.nome, ultima_coleta = EXCLUDED.ultima_coleta,
+                    de = EXCLUDED.de, ate = EXCLUDED.ate, erro = NULL""", merchantId, nome, quando, d(de), d(ate));
+    }
+
+    public void coletaErro(String merchantId, String nome, String erro) {
+        jdbc.update("""
+                INSERT INTO ifood_fin_coleta (merchant_id, nome, erro) VALUES (?,?,?)
+                ON CONFLICT (merchant_id) DO UPDATE SET nome = EXCLUDED.nome, erro = EXCLUDED.erro""",
+                merchantId, nome, erro);
+    }
+
+    public List<Map<String, Object>> lojas() {
+        return jdbc.queryForList("SELECT merchant_id, nome, ultima_coleta, de, ate, erro FROM ifood_fin_coleta ORDER BY nome");
+    }
+
+    // ----------------------------------------------------------------- leitura
+
+    public List<Map<String, Object>> vendas(String merchantId, LocalDate de, LocalDate ate) {
+        return jdbc.queryForList("""
+                SELECT sale_id, short_id, criado_em, dia, status, canal, tipo_entrega, itens, taxa_entrega, taxa_servico,
+                       beneficio_ifood, beneficio_loja, beneficio_outros, comissao, taxa_pagamento, outros, saldo,
+                       pagamento, responsavel, repasse_previsto
+                FROM ifood_fin_venda WHERE merchant_id = ? AND dia BETWEEN ? AND ? ORDER BY criado_em""",
+                merchantId, d(de), d(ate));
+    }
+
+    public List<Map<String, Object>> eventos(String merchantId, LocalDate de, LocalDate ate) {
+        return jdbc.queryForList("""
+                SELECT nome, descricao, gatilho, competencia, periodo_inicio, periodo_fim, ref_tipo, ref_id, ref_data,
+                       impacto, valor, base_calculo, repasse_previsto, pagamento, responsavel
+                FROM ifood_fin_evento WHERE merchant_id = ? AND periodo_inicio BETWEEN ? AND ?
+                ORDER BY periodo_inicio, ref_data NULLS FIRST, nome""", merchantId, d(de), d(ate));
+    }
+
+    public List<Map<String, Object>> repasses(String merchantId, LocalDate de, LocalDate ate) {
+        return jdbc.queryForList("""
+                SELECT item_id, apuracao_inicio, apuracao_fim, tipo, valor, status, data_pagamento, transacao, banco, origens
+                FROM ifood_fin_repasse WHERE merchant_id = ?
+                  AND (data_pagamento BETWEEN ? AND ? OR apuracao_inicio BETWEEN ? AND ?)
+                ORDER BY apuracao_inicio, tipo""", merchantId, d(de), d(ate), d(de), d(ate));
+    }
+
+    public List<Map<String, Object>> antecipacoes(String merchantId, LocalDate de, LocalDate ate) {
+        return jdbc.queryForList("""
+                SELECT apuracao_inicio, apuracao_fim, tipo, status, valor_original, valor_antecipado, taxa_valor,
+                       taxa_percentual, data_original, data_antecipada
+                FROM ifood_fin_antecipacao WHERE merchant_id = ? AND apuracao_inicio BETWEEN ? AND ?
+                ORDER BY apuracao_inicio""", merchantId, d(de), d(ate));
+    }
+
+    /** Soma dos eventos com impacto no repasse dentro de um período de apuração. */
+    public BigDecimal somaEventosComImpacto(String merchantId, LocalDate ini, LocalDate fim) {
+        return jdbc.queryForObject("""
+                SELECT COALESCE(sum(valor), 0) FROM ifood_fin_evento
+                WHERE merchant_id = ? AND impacto AND periodo_inicio >= ? AND COALESCE(periodo_fim, periodo_inicio) <= ?""",
+                BigDecimal.class, merchantId, d(ini), d(fim));
+    }
+
+    // ------------------------------------------------------------- conciliação
+
+    public record Conciliacao(String merchantId, String competencia, String requestId, String status,
+                              OffsetDateTime pedidoEm, OffsetDateTime prontoEm, String erro, Integer linhas,
+                              BigDecimal totalImpacto) {
+    }
+
+    public Optional<Conciliacao> conciliacao(String merchantId, String competencia) {
+        return jdbc.query("""
+                SELECT merchant_id, competencia, request_id, status, pedido_em, pronto_em, erro, linhas, total_impacto
+                FROM ifood_fin_conciliacao WHERE merchant_id = ? AND competencia = ?""",
+                (rs, i) -> new Conciliacao(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4),
+                        rs.getObject(5, OffsetDateTime.class), rs.getObject(6, OffsetDateTime.class), rs.getString(7),
+                        (Integer) rs.getObject(8), rs.getBigDecimal(9)), merchantId, competencia).stream().findFirst();
+    }
+
+    public List<Conciliacao> conciliacoes(String merchantId) {
+        return jdbc.query("""
+                SELECT merchant_id, competencia, request_id, status, pedido_em, pronto_em, erro, linhas, total_impacto
+                FROM ifood_fin_conciliacao WHERE merchant_id = ? ORDER BY competencia DESC""",
+                (rs, i) -> new Conciliacao(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4),
+                        rs.getObject(5, OffsetDateTime.class), rs.getObject(6, OffsetDateTime.class), rs.getString(7),
+                        (Integer) rs.getObject(8), rs.getBigDecimal(9)), merchantId);
+    }
+
+    public void conciliacaoPedida(String merchantId, String competencia, String requestId) {
+        jdbc.update("""
+                INSERT INTO ifood_fin_conciliacao (merchant_id, competencia, request_id, status, pedido_em)
+                VALUES (?,?,?, 'PROCESSANDO', now())
+                ON CONFLICT (merchant_id, competencia) DO UPDATE SET request_id = EXCLUDED.request_id,
+                    status = 'PROCESSANDO', pedido_em = now(), pronto_em = NULL, erro = NULL""",
+                merchantId, competencia, requestId);
+    }
+
+    public void conciliacaoPronta(String merchantId, String competencia, byte[] gz, int linhas, BigDecimal total) {
+        jdbc.update("""
+                UPDATE ifood_fin_conciliacao SET status = 'PRONTO', pronto_em = now(), erro = NULL, arquivo_gz = ?,
+                    linhas = ?, total_impacto = ? WHERE merchant_id = ? AND competencia = ?""",
+                gz, linhas, total, merchantId, competencia);
+    }
+
+    public void conciliacaoErro(String merchantId, String competencia, String erro) {
+        jdbc.update("UPDATE ifood_fin_conciliacao SET status = 'ERRO', erro = ? WHERE merchant_id = ? AND competencia = ?",
+                erro, merchantId, competencia);
+    }
+
+    public Optional<byte[]> arquivoConciliacao(String merchantId, String competencia) {
+        return jdbc.query("SELECT arquivo_gz FROM ifood_fin_conciliacao WHERE merchant_id = ? AND competencia = ? "
+                        + "AND arquivo_gz IS NOT NULL", (rs, i) -> rs.getBytes(1), merchantId, competencia)
+                .stream().findFirst();
+    }
+}
