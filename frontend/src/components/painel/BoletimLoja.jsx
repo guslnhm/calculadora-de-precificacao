@@ -63,7 +63,7 @@ function GrupoCustos({ titulo, explicacao, linhas, total, pct, corBarra }) {
 }
 
 /**
- * Custos da plataforma × investimento em marketing (iFood), do relatório de pedidos do Portal.
+ * Custos fixos × custos variáveis (iFood), do relatório de pedidos do Portal.
  * Versão parcial até o módulo Financeiro do iFood (lê o relatório de pedidos do Portal).
  */
 function CustosIfood({ chave, inicio, fim }) {
@@ -95,9 +95,9 @@ function CustosIfood({ chave, inicio, fim }) {
         <span style={{ color: cor.textoSuave }}>Promoções bancadas pelo iFood (não custam à loja): {reais(dados.promocoesIfood)}</span>
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(300px, 100%), 1fr))", gap: 20 }}>
-        <GrupoCustos titulo="Custos da plataforma" explicacao="cobrados pelo iFood sobre cada venda; a loja não escolhe"
+        <GrupoCustos titulo="Custos fixos" explicacao="taxas do iFood sobre cada venda; a loja não escolhe"
                linhas={dados.plataforma} total={dados.totalPlataforma} pct={dados.percentualPlataforma} corBarra={cor.serie1} />
-        <GrupoCustos titulo="Investimento em marketing" explicacao="escolha da loja para vender mais"
+        <GrupoCustos titulo="Custos variáveis" explicacao="promoções e cupons que a loja escolhe bancar"
                linhas={dados.marketing} total={dados.totalMarketing} pct={dados.percentualMarketing} corBarra={cor.serie2} />
       </div>
       <div style={{ fontSize: 12, color: cor.textoSuave, background: cor.campo, borderRadius: 8, padding: "8px 10px" }}>
@@ -403,8 +403,8 @@ export default function BoletimLoja({ dados, onAtualizar, somenteLeitura = false
       </div>
 
       {!so99 && dados.periodo?.inicio && dados.periodo?.fim && (filtro === "TODAS" || filtro === "IFOOD") && (
-        <BlocoRecolhivel titulo="Custos da plataforma × marketing (iFood)" chave="boletimCustosAberto"
-                         subtitulo="o que é taxa do iFood e o que é investimento da loja · versão parcial">
+        <BlocoRecolhivel titulo="Custos fixos × variáveis (iFood)" chave="boletimCustosAberto"
+                         subtitulo="o que é taxa do iFood e o que a loja escolhe gastar · versão parcial">
           <CustosIfood key={`${dados.chave}-${dados.periodo.inicio}-${dados.periodo.fim}`} chave={dados.chave} inicio={dados.periodo.inicio} fim={dados.periodo.fim} />
         </BlocoRecolhivel>
       )}

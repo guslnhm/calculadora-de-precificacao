@@ -17,7 +17,8 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Custos do iFood no período, lidos do relatório de pedidos do Portal (tabela pedidos da base histórica).
+ * Custos do iFood no período, em custos fixos (taxas do iFood: campos "plataforma") e custos variáveis
+ * (promoções da loja: campos "marketing"), lidos do relatório de pedidos do Portal (tabela pedidos da base histórica).
  *
  * Versão parcial, até o módulo Financeiro do iFood ser liberado: o relatório traz comissão e taxa de transação
  * numa coluna só ("taxas e comissões") e as promoções da loja num valor só (cupom e desconto no item juntos), e
