@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { painelApi } from "../../services/api";
 import { dataHora } from "../monitor/ui";
 import { Cartao, Selo } from "./Carteira";
@@ -34,6 +34,77 @@ function porDiaDaSemana(dias) {
     media99: media(g.dias, "faturamento99"),
     pedidos: g.dias.reduce((s, d) => s + (Number(d.pedidos) || 0), 0),
   }));
+}
+
+/**
+ * Custos da plataforma × investimento em marketing (iFood), do relatório de pedidos do Portal.
+ * Versão parcial até o módulo Financeiro do iFood (lê o relatório de pedidos do Portal).
+ */
+function CustosIfood({ chave, inicio, fim }) {
+  const [dados, setDados] = useState(null);
+  const [erro, setErro] = useState("");
+  useEffect(() => {
+    let vivo = true;
+    setDados(null);
+    setErro("");
+    painelApi.custos(chave, inicio, fim)
+      .then((d) => vivo && setDados(d))
+      .catch((e) => vivo && setErro(e.message || "Não foi possível carregar os custos."));
+    return () => { vivo = false; };
+  }, [chave, inicio, fim]);
+
+  if (erro) return <div style={{ color: cor.ruim, fontSize: 13 }}>{erro}</div>;
+  if (!dados) return <div style={{ color: cor.textoSuave, fontSize: 13 }}>Carregando…</div>;
+  if (!dados.pedidos) {
+    return (
+      <div style={{ color: cor.textoSuave, fontSize: 13 }}>
+        Sem pedidos do relatório do Portal neste período{dados.lojasSemId?.length ? " (loja ainda sem o id do Portal ligado)" : ""}.
+      </div>
+    );
+  }
+  const Grupo = ({ titulo, explicacao, linhas, total, pct, corBarra }) => (
+    <div style={{ minWidth: 0 }}>
+      <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
+        <span style={{ fontWeight: 700 }}>{titulo}</span>
+        <span style={{ marginLeft: "auto", fontWeight: 700 }}>{reais(total)}</span>
+        <span style={{ color: cor.textoSuave, fontSize: 12 }}>{percentual(pct)} do faturamento</span>
+      </div>
+      <div style={{ fontSize: 12, color: cor.textoSuave, margin: "2px 0 8px" }}>{explicacao}</div>
+      {linhas.map((l) => (
+        <div key={l.chave} style={{ padding: "6px 0", borderTop: `1px solid ${cor.grade}` }}>
+          <div style={{ display: "flex", gap: 8, fontSize: 13 }}>
+            <span>{l.nome}</span>
+            <span style={{ marginLeft: "auto", fontWeight: 600 }}>{reais(l.valor)}</span>
+            <span style={{ width: 56, textAlign: "right", color: cor.textoSuave }}>{percentual(l.percentual)}</span>
+          </div>
+          <div style={{ height: 4, background: cor.grade, borderRadius: 2, marginTop: 4 }}>
+            <div style={{ width: `${Math.min(100, (Number(l.percentual) || 0) * 100 / 0.3)}%`, height: 4, background: corBarra, borderRadius: 2 }} />
+          </div>
+          <div style={{ fontSize: 11, color: cor.textoSuave, marginTop: 2 }}>{l.detalhe}</div>
+        </div>
+      ))}
+    </div>
+  );
+  return (
+    <div style={{ display: "grid", gap: 14 }}>
+      <div style={{ display: "flex", gap: 16, flexWrap: "wrap", fontSize: 13 }}>
+        <span>Faturamento em itens <b>{reais(dados.faturamentoItens)}</b></span>
+        <span>Pedidos <b>{inteiro(dados.pedidos)}</b></span>
+        <span>Líquido do relatório <b>{reais(dados.valorLiquido)}</b></span>
+        <span style={{ color: cor.textoSuave }}>Promoções bancadas pelo iFood (não custam à loja): {reais(dados.promocoesIfood)}</span>
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(300px, 100%), 1fr))", gap: 20 }}>
+        <Grupo titulo="Custos da plataforma" explicacao="cobrados pelo iFood sobre cada venda; a loja não escolhe"
+               linhas={dados.plataforma} total={dados.totalPlataforma} pct={dados.percentualPlataforma} corBarra={cor.serie1} />
+        <Grupo titulo="Investimento em marketing" explicacao="escolha da loja para vender mais"
+               linhas={dados.marketing} total={dados.totalMarketing} pct={dados.percentualMarketing} corBarra={cor.serie2} />
+      </div>
+      <div style={{ fontSize: 12, color: cor.textoSuave, background: cor.campo, borderRadius: 8, padding: "8px 10px" }}>
+        <b>Versão parcial</b> (relatório de pedidos do Portal, só iFood, pedidos concluídos e com cancelamento parcial).
+        Ainda não entram: {dados.faltam.join("; ")}. Isso chega com o módulo Financeiro do iFood.
+      </div>
+    </div>
+  );
 }
 
 function BlocoRecolhivel({ titulo, subtitulo, chave, children }) {
@@ -329,6 +400,13 @@ export default function BoletimLoja({ dados, onAtualizar, somenteLeitura = false
                 nota={so99 ? notaIfood : juntar(a.minutosFechada ? `${minutos(a.minutosFechada)} fechada` : "sem fechamentos", notaIfood)}
                 destaque={Number(a.perdaEstimada) > 0 ? "#F2B79B" : undefined} />
       </div>
+
+      {!so99 && dados.periodo?.inicio && dados.periodo?.fim && (filtro === "TODAS" || filtro === "IFOOD") && (
+        <BlocoRecolhivel titulo="Custos da plataforma × marketing (iFood)" chave="boletimCustosAberto"
+                         subtitulo="o que é taxa do iFood e o que é investimento da loja · versão parcial">
+          <CustosIfood chave={dados.chave} inicio={dados.periodo.inicio} fim={dados.periodo.fim} />
+        </BlocoRecolhivel>
+      )}
 
       {mostrarSplit && (
         <Bloco titulo="iFood × 99" subtitulo={rotuloPeriodo(dados.periodo)}>

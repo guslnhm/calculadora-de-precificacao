@@ -567,6 +567,7 @@ export const painelApi = {
   marcarInativas: (chaves, inativa) => requisicao("POST", "/painel/lojas-inativas", { chaves, inativa }),
   loja: (chave, tipo, inicio, quantos, plataforma) =>
     requisicao("GET", `/painel/loja${query({ chave, tipo, inicio, quantos, plataforma })}`),
+  custos: (chave, inicio, fim) => requisicao("GET", `/painel/custos${query({ chave, inicio, fim })}`),
   salvarManual: (dados) => requisicao("PUT", "/painel/manual", dados),
   salvarManual99: (dados) => requisicao("PUT", "/painel/manual99", dados),
   status: () => requisicao("GET", "/painel/status"),
