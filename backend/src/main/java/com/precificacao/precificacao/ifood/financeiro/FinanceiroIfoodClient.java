@@ -90,18 +90,27 @@ public class FinanceiroIfoodClient {
         return "/financial/v3.0/merchants/" + merchantId;
     }
 
-    /** Vendas do período, todas as páginas. */
+    /** Sales aceita no máximo 8 dias por consulta. */
+    static final int MAX_DIAS_VENDAS = 7;
+
+    /** Vendas do período, em janelas de até 7 dias e todas as páginas. */
     public List<JsonNode> vendas(String merchantId, LocalDate de, LocalDate ate) {
         List<JsonNode> paginas = new ArrayList<>();
-        for (int pagina = 1; pagina <= MAX_PAGINAS; pagina++) {
-            Map<String, Object> q = new LinkedHashMap<>();
-            q.put("beginSalesDate", de);
-            q.put("endSalesDate", ate);
-            q.put("page", pagina);
-            JsonNode r = http.get(base(merchantId) + "/sales", q);
-            paginas.add(r);
-            if (!LeitorFinanceiro.temMaisVendas(r) || r.path("sales").isEmpty()) {
-                break;
+        for (LocalDate ini = de; !ini.isAfter(ate); ini = ini.plusDays(MAX_DIAS_VENDAS)) {
+            LocalDate fim = ini.plusDays(MAX_DIAS_VENDAS - 1L);
+            if (fim.isAfter(ate)) {
+                fim = ate;
+            }
+            for (int pagina = 1; pagina <= MAX_PAGINAS; pagina++) {
+                Map<String, Object> q = new LinkedHashMap<>();
+                q.put("beginSalesDate", ini);
+                q.put("endSalesDate", fim);
+                q.put("page", pagina);
+                JsonNode r = http.get(base(merchantId) + "/sales", q);
+                paginas.add(r);
+                if (!LeitorFinanceiro.temMaisVendas(r) || r.path("sales").isEmpty()) {
+                    break;
+                }
             }
         }
         return paginas;
