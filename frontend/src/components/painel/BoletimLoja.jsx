@@ -83,7 +83,8 @@ function CustosIfood({ chave, inicio, fim }) {
 
   if (erro) return <div style={{ color: cor.ruim, fontSize: 13 }}>{erro}</div>;
   if (!dados) return <div style={{ color: cor.textoSuave, fontSize: 13 }}>Carregando…</div>;
-  if (!dados.pedidos) {
+  const doFinanceiro = dados.fonte === "FINANCEIRO";
+  if (!(Number(dados.faturamentoItens) > 0)) {
     return (
       <div style={{ color: cor.textoSuave, fontSize: 13 }}>
         Sem pedidos do relatório do Portal neste período{dados.lojasSemId?.length ? " (loja ainda sem o id do Portal ligado)" : ""}.
@@ -93,7 +94,9 @@ function CustosIfood({ chave, inicio, fim }) {
   const itens = Number(dados.faturamentoItens) || 0;
   const fixos = Number(dados.totalPlataforma) || 0;
   const variaveis = Number(dados.totalMarketing) || 0;
-  const loja = Math.max(0, itens - fixos - variaveis);
+  const loja = dados.ficaComALoja != null ? Number(dados.ficaComALoja) : Math.max(0, itens - fixos - variaveis);
+  const outros = Number(dados.totalOutros) || 0;
+  const totalBarra = fixos + variaveis + Math.max(0, loja);
   const fatias = [
     { nome: "Custos fixos", cor: COR_FIXOS, valor: fixos },
     { nome: "Custos variáveis", cor: COR_VARIAVEIS, valor: variaveis },
@@ -103,12 +106,12 @@ function CustosIfood({ chave, inicio, fim }) {
   return (
     <div style={{ display: "grid", gap: 12 }}>
       <div style={{ fontSize: 13 }}>
-        Para onde foram os <b>{reais(itens)}</b> vendidos em itens ({inteiro(dados.pedidos)} pedidos):
+        Para onde foram os <b>{reais(itens)}</b> vendidos em itens{dados.pedidos ? ` (${inteiro(dados.pedidos)} pedidos)` : ""}:
       </div>
       <div style={{ display: "flex", height: 14, borderRadius: 7, overflow: "hidden", gap: 2, background: cor.grade }}>
         {fatias.map((f) => (
           <div key={f.nome} title={`${f.nome}: ${reais(f.valor)} (${percentual(fracao(f.valor))})`}
-               style={{ width: `${itens ? (f.valor / itens) * 100 : 0}%`, background: f.cor }} />
+               style={{ width: `${totalBarra ? (Math.max(0, f.valor) / totalBarra) * 100 : 0}%`, background: f.cor }} />
         ))}
       </div>
       <div style={{ display: "flex", gap: 14, flexWrap: "wrap", fontSize: 12, color: cor.textoSuave }}>
@@ -125,13 +128,23 @@ function CustosIfood({ chave, inicio, fim }) {
         <CartaoCustos titulo="Custos variáveis" corBorda={COR_VARIAVEIS} valor={variaveis} pct={fracao(variaveis)}
                       explicacao="promoções e cupons que a loja escolhe bancar" linhas={dados.marketing} />
         <CartaoCustos titulo="Fica com a loja" corBorda={COR_LOJA} valor={loja} pct={fracao(loja)}
-                      explicacao="itens vendidos − custos fixos − custos variáveis"
-                      rodape={<>Líquido no relatório do iFood: <b>{reais(dados.valorLiquido)}</b> (a diferença vem dos cancelamentos parciais).
-                        Promoções bancadas pelo iFood, que não custam à loja: <b>{reais(dados.promocoesIfood)}</b>.</>} />
+                      explicacao={doFinanceiro ? "repasse do iFood + o que a loja recebeu direto (dinheiro, VR)"
+                        : "itens vendidos − custos fixos − custos variáveis"}
+                      linhas={(dados.outros || []).map((l) => ({ ...l, nome: `Ajuste: ${l.nome}` }))}
+                      rodape={doFinanceiro
+                        ? <>{outros !== 0 && <>Ajustes do iFood no período (reembolsos, ocorrências): <b>{reais(outros)}</b>. </>}
+                            Promoções bancadas pelo iFood, que não custam à loja: <b>{reais(dados.promocoesIfood)}</b>.</>
+                        : <>Líquido no relatório do iFood: <b>{reais(dados.valorLiquido)}</b> (a diferença vem dos cancelamentos parciais).
+                            Promoções bancadas pelo iFood, que não custam à loja: <b>{reais(dados.promocoesIfood)}</b>.</>} />
       </div>
       <div style={{ fontSize: 12, color: cor.textoSuave, background: cor.campo, borderRadius: 8, padding: "8px 10px" }}>
-        <b>Versão parcial</b> (relatório de pedidos do Portal, só iFood, pedidos concluídos e com cancelamento parcial).
-        Ainda não entram: {dados.faltam.join("; ")}. Isso chega com o módulo Financeiro do iFood.
+        {doFinanceiro ? (
+          <><b>Fonte: módulo Financeiro do iFood</b> (lançamentos oficiais, pela data do pedido; ocorrências pelo início do
+            período de apuração).{dados.lojasSemId?.length ? ` ${dados.lojasSemId.length} loja(s) do grupo ainda sem dados do Financeiro ficaram de fora.` : ""}</>
+        ) : (
+          <><b>Versão parcial</b> (relatório de pedidos do Portal, só iFood, pedidos concluídos e com cancelamento parcial).
+            Ainda não entram: {dados.faltam.join("; ")}. Isso chega quando a loja tiver dados do módulo Financeiro do iFood.</>
+        )}
       </div>
     </div>
   );
@@ -433,7 +446,7 @@ export default function BoletimLoja({ dados, onAtualizar, somenteLeitura = false
 
       {!so99 && dados.periodo?.inicio && dados.periodo?.fim && (filtro === "TODAS" || filtro === "IFOOD") && (
         <BlocoRecolhivel titulo="Custos fixos × variáveis (iFood)" chave="boletimCustosAberto"
-                         subtitulo="o que é taxa do iFood e o que a loja escolhe gastar · versão parcial">
+                         subtitulo="o que é taxa do iFood e o que a loja escolhe gastar">
           <CustosIfood key={`${dados.chave}-${dados.periodo.inicio}-${dados.periodo.fim}`} chave={dados.chave} inicio={dados.periodo.inicio} fim={dados.periodo.fim} />
         </BlocoRecolhivel>
       )}
