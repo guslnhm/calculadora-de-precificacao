@@ -31,6 +31,7 @@ public class FinanceiroIfoodClient {
     private final IfoodHttp httpSemHomologacao;
     private final boolean configurado;
     private final boolean homologacao;
+    private final String clientId;
     private final IfoodMerchantClient appPrincipal;
 
     public FinanceiroIfoodClient(IfoodProperties base, ObjectMapper mapper, IfoodMerchantClient appPrincipal,
@@ -41,6 +42,7 @@ public class FinanceiroIfoodClient {
                 base.timeoutSegundos(), base.maxTentativas());
         this.configurado = p.configurado();
         this.homologacao = homologacao;
+        this.clientId = clientId == null ? "" : clientId.trim();
         this.appPrincipal = appPrincipal;
         this.http = new IfoodHttp(p, mapper);
         this.httpSemHomologacao = new IfoodHttp(p, mapper);
@@ -55,6 +57,11 @@ public class FinanceiroIfoodClient {
 
     public boolean homologacao() {
         return homologacao;
+    }
+
+    /** client_id do app em uso (não é segredo; o iFood pede que apareça nos vídeos de homologação). */
+    public String clientId() {
+        return clientId;
     }
 
     /** Para a rota de teste: escolhe com ou sem o cabeçalho de homologação. */

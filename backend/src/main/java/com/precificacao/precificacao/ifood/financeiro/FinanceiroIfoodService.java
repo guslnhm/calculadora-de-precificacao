@@ -58,6 +58,7 @@ public class FinanceiroIfoodService {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("configurado", cli.configurado());
         out.put("homologacao", cli.homologacao());
+        out.put("clientId", cli.clientId());
         out.put("rodando", rodando.get());
         out.put("lojas", repo.lojas());
         return out;

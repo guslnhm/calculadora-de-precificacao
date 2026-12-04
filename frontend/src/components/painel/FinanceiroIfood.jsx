@@ -207,6 +207,16 @@ function Conciliacao({ merchantId, lista, onMudou }) {
   );
 }
 
+/** Data e hora de agora, atualizadas a cada segundo (o iFood pede nos vídeos de homologação). */
+function Relogio() {
+  const [agora, setAgora] = useState(() => new Date());
+  useEffect(() => {
+    const t = setInterval(() => setAgora(new Date()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  return <span>agora: {agora.toLocaleDateString("pt-BR")} {agora.toLocaleTimeString("pt-BR")}</span>;
+}
+
 export default function FinanceiroIfood({ mobile }) {
   const [situacao, setSituacao] = useState(null);
   const [merchantId, setMerchantId] = useState("");
@@ -294,6 +304,12 @@ export default function FinanceiroIfood({ mobile }) {
             vendas, comissões, taxas, repasses e antecipações direto da API financeira do iFood
           </span>
         </div>
+        {situacao?.clientId && (
+          <div style={{ fontSize: 12, color: cor.textoSuave, display: "flex", gap: 12, flexWrap: "wrap" }}>
+            <span>client_id do app: <code style={{ wordBreak: "break-all" }}>{situacao.clientId}</code></span>
+            <Relogio />
+          </div>
+        )}
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           <select style={mobile ? { ...campo, ...cheio } : { ...campo, minWidth: 260, maxWidth: "100%" }} value={merchantId}
                   onChange={(e) => setMerchantId(e.target.value)}>
