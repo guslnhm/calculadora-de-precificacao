@@ -55,7 +55,8 @@ public class IfoodFinanceiroController {
     @PostMapping("/coletar")
     public Map<String, Object> coletar(HttpServletRequest http,
                                        @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate de,
-                                       @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate ate) {
+                                       @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate ate,
+                                       @RequestParam(defaultValue = "true") boolean vendas) {
         exigirEquipe(http);
         exigirConfigurado();
         if (de.isAfter(ate) || ChronoUnit.DAYS.between(de, ate) > 120) {
@@ -63,7 +64,7 @@ public class IfoodFinanceiroController {
         }
         Thread t = new Thread(() -> {
             try {
-                service.coletar(de, ate);
+                service.coletar(de, ate, vendas);
             } catch (RuntimeException e) {
                 org.slf4j.LoggerFactory.getLogger(IfoodFinanceiroController.class)
                         .warn("[financeiro] coleta falhou: {}", e.getMessage());

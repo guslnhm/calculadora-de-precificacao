@@ -70,15 +70,26 @@ public class FinanceiroIfoodService {
                             String erro) {
     }
 
+    /**
+     * Venda a venda (API Sales) vem 20 por página e leva ~7 s por página: um mês de uma loja grande são dezenas de
+     * páginas. Por isso só os últimos dias da janela buscam as vendas; custos e repasse saem dos lançamentos.
+     */
+    static final int DIAS_VENDAS = 3;
+
     /** Coleta tudo de todas as lojas que autorizaram o app (só uma coleta por vez). */
     public List<Resultado> coletar(LocalDate de, LocalDate ate) {
+        return coletar(de, ate, true);
+    }
+
+    /** comVendas=false pula a API Sales (carga de histórico); true busca só os últimos DIAS_VENDAS dias. */
+    public List<Resultado> coletar(LocalDate de, LocalDate ate, boolean comVendas) {
         if (!rodando.compareAndSet(false, true)) {
             throw new IllegalStateException("Já tem uma coleta do Financeiro rodando");
         }
         try {
             List<Resultado> out = new ArrayList<>();
             for (FinanceiroIfoodClient.Loja l : cli.lojas()) {
-                out.add(coletarLoja(l, de, ate));
+                out.add(coletarLoja(l, de, ate, comVendas));
             }
             return out;
         } finally {
@@ -86,11 +97,13 @@ public class FinanceiroIfoodService {
         }
     }
 
-    private Resultado coletarLoja(FinanceiroIfoodClient.Loja l, LocalDate de, LocalDate ate) {
+    private Resultado coletarLoja(FinanceiroIfoodClient.Loja l, LocalDate de, LocalDate ate, boolean comVendas) {
         String m = l.merchantId();
         try {
             int nv = 0, ne = 0;
-            for (JsonNode p : cli.vendas(m, de, ate)) {
+            LocalDate deVendas = !cli.homologacao() && ate.minusDays(DIAS_VENDAS - 1L).isAfter(de)
+                    ? ate.minusDays(DIAS_VENDAS - 1L) : de;   // no teste a base é pequena: busca tudo
+            for (JsonNode p : comVendas ? cli.vendas(m, deVendas, ate) : List.<JsonNode>of()) {
                 List<LeitorFinanceiro.Venda> v = LeitorFinanceiro.vendas(p);
                 repo.salvarVendas(m, v);
                 nv += v.size();
