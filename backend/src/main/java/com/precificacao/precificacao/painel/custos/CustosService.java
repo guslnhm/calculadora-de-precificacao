@@ -98,16 +98,16 @@ public class CustosService {
                                coalesce(sum(p.valor_itens), 0),
                                coalesce(sum(-p.taxas_comissoes), 0),
                                coalesce(sum(p.incentivo_prom_loja), 0),
-                               coalesce(sum(p.incentivo_prom_rede), 0),
-                               coalesce(sum(nullif(regexp_replace(replace(coalesce(p.frete_cobrado_demanda, ''), ',', '.'),
-                                                                  '[^0-9.-]', '', 'g'), '')::numeric), 0),
+                               coalesce(sum(%s), 0),
+                               coalesce(sum(%s), 0),
                                coalesce(sum(p.valor_liquido), 0),
                                coalesce(sum(p.incentivo_prom_ifood), 0),
                                coalesce(sum(p.valor_itens_cancelados) FILTER (WHERE p.status_final_pedido = 'CANCELAMENTO PARCIAL'), 0)
                         FROM public.pedidos p
                         WHERE p.id_loja::text = ANY (?)
                           AND p.data_hora_pedido >= ? AND p.data_hora_pedido < ?
-                          AND p.status_final_pedido IN ('CONCLUIDO', 'CANCELAMENTO PARCIAL')""")) {
+                          AND p.status_final_pedido IN ('CONCLUIDO', 'CANCELAMENTO PARCIAL')""".formatted(
+                        numero("p.incentivo_prom_rede"), numero("p.frete_cobrado_demanda")))) {
                     ps.setArray(1, c.createArrayOf("text", ids.toArray()));
                     ps.setObject(2, inicio.atStartOfDay());
                     ps.setObject(3, fim.plusDays(1).atStartOfDay());
@@ -147,6 +147,11 @@ public class CustosService {
         BigDecimal totalMkt = marketing.stream().map(Linha::valor).reduce(BigDecimal.ZERO, BigDecimal::add);
         return new Custos(inicio, fim, pedidos[0], itens, s[5], plataforma, totalPlat, pct(totalPlat, itens),
                 marketing, totalMkt, pct(totalMkt, itens), s[6], FALTAM, semId, "RELATORIO_PEDIDOS");
+    }
+
+    /** Colunas que a base guarda como texto ("12,50", "R$ 3"): vira número, vazio vira nulo. */
+    static String numero(String coluna) {
+        return "nullif(regexp_replace(replace(coalesce(" + coluna + "::text, ''), ',', '.'), '[^0-9.-]', '', 'g'), '')::numeric";
     }
 
     static BigDecimal pct(BigDecimal v, BigDecimal base) {
