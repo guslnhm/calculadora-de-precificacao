@@ -101,6 +101,9 @@ function Secao({ titulo, dica, acoes, children, aberta = true }) {
   );
 }
 
+// no celular o campo ocupa a linha sem passar da tela (o padding entra na largura)
+const cheio = { width: "100%", minWidth: 0, maxWidth: "100%", boxSizing: "border-box" };
+const encolhe = { flex: "1 1 0", minWidth: 0, width: "100%", boxSizing: "border-box" };
 const botaoClaro = { ...botao, background: cor.campo, color: cor.texto, border: `1px solid ${cor.bordaCampo}` };
 
 /** Meses já fechados (o iFood só gera o arquivo de conciliação deles), do mais recente para trás. */
@@ -292,19 +295,23 @@ export default function FinanceiroIfood({ mobile }) {
           </span>
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-          <select style={{ ...campo, minWidth: mobile ? "100%" : 260 }} value={merchantId}
+          <select style={mobile ? { ...campo, ...cheio } : { ...campo, minWidth: 260, maxWidth: "100%" }} value={merchantId}
                   onChange={(e) => setMerchantId(e.target.value)}>
             {!lojas.length && <option value="">Nenhuma loja coletada ainda</option>}
             {lojas.map((l) => <option key={l.merchant_id} value={l.merchant_id}>{l.nome || l.merchant_id}</option>)}
           </select>
-          <label style={{ fontSize: 12, color: cor.textoSuave }}>de</label>
-          <input type="date" style={campo} value={de} onChange={(e) => setPeriodo([e.target.value, ate])} />
-          <label style={{ fontSize: 12, color: cor.textoSuave }}>até</label>
-          <input type="date" style={campo} value={ate} onChange={(e) => setPeriodo([de, e.target.value])} />
-          <button style={botao} disabled={situacao?.rodando} onClick={coletar}>
+          <div style={{ display: "flex", gap: 8, alignItems: "center", minWidth: 0, ...(mobile ? { width: "100%" } : {}) }}>
+            <label style={{ fontSize: 12, color: cor.textoSuave }}>de</label>
+            <input type="date" style={mobile ? { ...campo, ...encolhe } : campo} value={de}
+                   onChange={(e) => setPeriodo([e.target.value, ate])} />
+            <label style={{ fontSize: 12, color: cor.textoSuave }}>até</label>
+            <input type="date" style={mobile ? { ...campo, ...encolhe } : campo} value={ate}
+                   onChange={(e) => setPeriodo([de, e.target.value])} />
+          </div>
+          <button style={mobile ? { ...botao, flex: "1 1 auto" } : botao} disabled={situacao?.rodando} onClick={coletar}>
             {situacao?.rodando ? "Buscando no iFood..." : "Buscar no iFood"}
           </button>
-          <button style={botaoClaro} onClick={carregar}>Atualizar tela</button>
+          <button style={mobile ? { ...botaoClaro, flex: "1 1 auto" } : botaoClaro} onClick={carregar}>Atualizar tela</button>
         </div>
         <div style={{ fontSize: 12, color: cor.textoSuave, display: "flex", gap: 12, flexWrap: "wrap" }}>
           <span>Última busca: {quando(lojaAtual?.ultima_coleta)}
