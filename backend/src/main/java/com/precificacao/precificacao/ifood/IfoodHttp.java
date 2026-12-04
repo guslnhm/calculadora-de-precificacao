@@ -66,7 +66,10 @@ public class IfoodHttp {
         this.props = props;
         this.mapper = mapper;
         this.clock = clock;
+        // HTTP/1.1: com HTTP/2 a conexão com o iFood às vezes fica presa depois de uma rajada de chamadas
+        // (todas as requisições seguintes dão tempo esgotado até reiniciar o servidor)
         this.http = HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(Duration.ofSeconds(10))
                 .build();
     }
