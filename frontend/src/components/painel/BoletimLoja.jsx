@@ -36,33 +36,8 @@ function porDiaDaSemana(dias) {
   }));
 }
 
-/**
- * Custos da plataforma × investimento em marketing (iFood), do relatório de pedidos do Portal.
- * Versão parcial até o módulo Financeiro do iFood (lê o relatório de pedidos do Portal).
- */
-function CustosIfood({ chave, inicio, fim }) {
-  const [dados, setDados] = useState(null);
-  const [erro, setErro] = useState("");
-  useEffect(() => {
-    let vivo = true;
-    setDados(null);
-    setErro("");
-    painelApi.custos(chave, inicio, fim)
-      .then((d) => vivo && setDados(d))
-      .catch((e) => vivo && setErro(e.message || "Não foi possível carregar os custos."));
-    return () => { vivo = false; };
-  }, [chave, inicio, fim]);
-
-  if (erro) return <div style={{ color: cor.ruim, fontSize: 13 }}>{erro}</div>;
-  if (!dados) return <div style={{ color: cor.textoSuave, fontSize: 13 }}>Carregando…</div>;
-  if (!dados.pedidos) {
-    return (
-      <div style={{ color: cor.textoSuave, fontSize: 13 }}>
-        Sem pedidos do relatório do Portal neste período{dados.lojasSemId?.length ? " (loja ainda sem o id do Portal ligado)" : ""}.
-      </div>
-    );
-  }
-  const Grupo = ({ titulo, explicacao, linhas, total, pct, corBarra }) => (
+function GrupoCustos({ titulo, explicacao, linhas, total, pct, corBarra }) {
+  return (
     <div style={{ minWidth: 0 }}>
       <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
         <span style={{ fontWeight: 700 }}>{titulo}</span>
@@ -85,6 +60,32 @@ function CustosIfood({ chave, inicio, fim }) {
       ))}
     </div>
   );
+}
+
+/**
+ * Custos da plataforma × investimento em marketing (iFood), do relatório de pedidos do Portal.
+ * Versão parcial até o módulo Financeiro do iFood (lê o relatório de pedidos do Portal).
+ */
+function CustosIfood({ chave, inicio, fim }) {
+  const [dados, setDados] = useState(null);
+  const [erro, setErro] = useState("");
+  useEffect(() => {
+    let vivo = true;
+    painelApi.custos(chave, inicio, fim)
+      .then((d) => vivo && setDados(d))
+      .catch((e) => vivo && setErro(e.message || "Não foi possível carregar os custos."));
+    return () => { vivo = false; };
+  }, [chave, inicio, fim]);
+
+  if (erro) return <div style={{ color: cor.ruim, fontSize: 13 }}>{erro}</div>;
+  if (!dados) return <div style={{ color: cor.textoSuave, fontSize: 13 }}>Carregando…</div>;
+  if (!dados.pedidos) {
+    return (
+      <div style={{ color: cor.textoSuave, fontSize: 13 }}>
+        Sem pedidos do relatório do Portal neste período{dados.lojasSemId?.length ? " (loja ainda sem o id do Portal ligado)" : ""}.
+      </div>
+    );
+  }
   return (
     <div style={{ display: "grid", gap: 14 }}>
       <div style={{ display: "flex", gap: 16, flexWrap: "wrap", fontSize: 13 }}>
@@ -94,9 +95,9 @@ function CustosIfood({ chave, inicio, fim }) {
         <span style={{ color: cor.textoSuave }}>Promoções bancadas pelo iFood (não custam à loja): {reais(dados.promocoesIfood)}</span>
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(300px, 100%), 1fr))", gap: 20 }}>
-        <Grupo titulo="Custos da plataforma" explicacao="cobrados pelo iFood sobre cada venda; a loja não escolhe"
+        <GrupoCustos titulo="Custos da plataforma" explicacao="cobrados pelo iFood sobre cada venda; a loja não escolhe"
                linhas={dados.plataforma} total={dados.totalPlataforma} pct={dados.percentualPlataforma} corBarra={cor.serie1} />
-        <Grupo titulo="Investimento em marketing" explicacao="escolha da loja para vender mais"
+        <GrupoCustos titulo="Investimento em marketing" explicacao="escolha da loja para vender mais"
                linhas={dados.marketing} total={dados.totalMarketing} pct={dados.percentualMarketing} corBarra={cor.serie2} />
       </div>
       <div style={{ fontSize: 12, color: cor.textoSuave, background: cor.campo, borderRadius: 8, padding: "8px 10px" }}>
@@ -404,7 +405,7 @@ export default function BoletimLoja({ dados, onAtualizar, somenteLeitura = false
       {!so99 && dados.periodo?.inicio && dados.periodo?.fim && (filtro === "TODAS" || filtro === "IFOOD") && (
         <BlocoRecolhivel titulo="Custos da plataforma × marketing (iFood)" chave="boletimCustosAberto"
                          subtitulo="o que é taxa do iFood e o que é investimento da loja · versão parcial">
-          <CustosIfood chave={dados.chave} inicio={dados.periodo.inicio} fim={dados.periodo.fim} />
+          <CustosIfood key={`${dados.chave}-${dados.periodo.inicio}-${dados.periodo.fim}`} chave={dados.chave} inicio={dados.periodo.inicio} fim={dados.periodo.fim} />
         </BlocoRecolhivel>
       )}
 
