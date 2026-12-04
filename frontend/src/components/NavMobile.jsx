@@ -7,10 +7,10 @@ import logoBranco from "../assets/rizq_logo_branco.png";
 
 const AZUL = "#509AD1";
 const AZUL_ESCURO = "#2D73AC";
-const FUNDO = "#F6F3EF";
-const TEXTO = "#2A2019";
-const SUAVE = "#8A7B6E";
-const BORDA = "#E7DFD6";
+const FUNDO = "var(--rz-fundo)";
+const TEXTO = "var(--rz-texto)";
+const SUAVE = "var(--rz-texto-suave)";
+const BORDA = "var(--rz-borda)";
 const ALTURA_BARRA = 62;
 
 function Icone({ nome, ativo }) {
@@ -27,7 +27,7 @@ function Icone({ nome, ativo }) {
   return <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">{desenhos[nome]}</svg>;
 }
 
-export default function NavMobile({ links, area, usuarioNome, onTrocarSenha, onSair, children }) {
+export default function NavMobile({ links, area, usuarioNome, onTrocarSenha, onSair, tema, onAlternarTema, children }) {
   const location = useLocation();
   const [gaveta, setGaveta] = useState(false);
   const principais = links.filter((l) => l.principal);
@@ -90,6 +90,7 @@ export default function NavMobile({ links, area, usuarioNome, onTrocarSenha, onS
             )}
             <div style={s.secao}>Conta</div>
             <div style={s.usuario}>{usuarioNome}</div>
+            <button style={s.acao} onClick={onAlternarTema}>{tema === "escuro" ? "☀️ Modo claro" : "🌙 Modo escuro"}</button>
             <button style={s.acao} onClick={() => { setGaveta(false); onTrocarSenha(); }}>Trocar senha</button>
             <button style={{ ...s.acao, color: "#C9531E" }} onClick={onSair}>Sair</button>
           </div>
@@ -164,7 +165,7 @@ const s = {
     width: "100%",
     maxHeight: "85vh",
     overflowY: "auto",
-    background: "#fff",
+    background: "var(--rz-card)",
     borderRadius: "18px 18px 0 0",
     padding: "8px 16px calc(20px + env(safe-area-inset-bottom))",
     color: TEXTO,

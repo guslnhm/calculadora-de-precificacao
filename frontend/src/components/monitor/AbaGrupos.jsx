@@ -80,7 +80,7 @@ function EscolherGrupo({ chatId, instancia, onEscolher }) {
                   display: "block",
                   width: "100%",
                   textAlign: "left",
-                  background: g.id === chatId ? "#FBF9F6" : "transparent",
+                  background: g.id === chatId ? "var(--rz-campo)" : "transparent",
                   color: cores.texto,
                   border: "none",
                   borderBottom: `1px solid ${cores.borda}`,

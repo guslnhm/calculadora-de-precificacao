@@ -6,8 +6,8 @@ import logoBranco from "../assets/rizq_logo_branco.png";
 
 const AZUL = "#509AD1";
 const AZUL_ESCURO = "#2D73AC";
-const TEXTO = "#2A2019";
-const BORDA = "#E7DFD6";
+const TEXTO = "var(--rz-texto)";
+const BORDA = "var(--rz-borda)";
 
 /** Junta os links pelo campo "grupo": links sem grupo ficam soltos, os outros viram um menu. */
 function agrupar(links) {
@@ -63,7 +63,7 @@ function Menu({ rotulo, ativo, children, alinharDireita, botao }) {
   );
 }
 
-export default function NavWeb({ links, area, usuarioNome, onTrocarSenha, onSair }) {
+export default function NavWeb({ links, area, usuarioNome, onTrocarSenha, onSair, tema, onAlternarTema }) {
   const location = useLocation();
   const ativo = (to) => location.pathname === to;
   const iniciais = (usuarioNome || "?").split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0].toUpperCase()).join("");
@@ -101,6 +101,7 @@ export default function NavWeb({ links, area, usuarioNome, onTrocarSenha, onSair
               <span style={{ fontSize: 10, opacity: 0.8 }}>▾</span>
             </button>
           )}>
+            <button type="button" style={s.opcao} onClick={onAlternarTema}>{tema === "escuro" ? "☀️ Modo claro" : "🌙 Modo escuro"}</button>
             <button type="button" style={s.opcao} onClick={onTrocarSenha}>Trocar senha</button>
             <button type="button" style={{ ...s.opcao, color: "#C9531E" }} onClick={onSair}>Sair</button>
           </Menu>
@@ -121,7 +122,7 @@ const s = {
   },
   itemAtivo: { color: "#fff", fontWeight: 600, borderBottomColor: "#fff" },
   menu: {
-    position: "absolute", top: "100%", minWidth: 220, background: "#fff", borderRadius: 12, padding: 6, zIndex: 60,
+    position: "absolute", top: "100%", minWidth: 220, background: "var(--rz-card)", borderRadius: 12, padding: 6, zIndex: 60,
     boxShadow: "0 12px 32px rgba(0,0,0,0.16)", border: `1px solid ${BORDA}`, display: "grid",
   },
   opcao: {
@@ -134,7 +135,7 @@ const s = {
     borderRadius: 999, padding: "4px 12px 4px 4px", cursor: "pointer", fontSize: 14, fontFamily: "inherit",
   },
   avatar: {
-    width: 30, height: 30, borderRadius: 999, background: "#fff", color: AZUL_ESCURO, display: "grid", placeItems: "center",
+    width: 30, height: 30, borderRadius: 999, background: "var(--rz-card)", color: AZUL_ESCURO, display: "grid", placeItems: "center",
     fontWeight: 700, fontSize: 12,
   },
 };

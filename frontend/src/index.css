@@ -3,8 +3,42 @@
   background: #f7f7f7;
 }*/
 
+:root {
+  /* tema claro (padrão) */
+  --rz-fundo: #F6F3EF;
+  --rz-card: #FFFFFF;
+  --rz-campo: #FBF9F6;
+  --rz-borda: #E7DFD6;
+  --rz-borda-campo: #DCD3C9;
+  --rz-grade: #E7DFD6;
+  --rz-texto: #2A2019;
+  --rz-texto-medio: #5E5046;
+  --rz-texto-suave: #76675C;
+  --rz-link: #2D73AC;
+  --rz-tint-amarelo: #FFF3D6;
+  --rz-tint-verde: #E3F3EA;
+  color-scheme: light;
+}
+
+:root[data-tema="escuro"] {
+  /* tema escuro: marrons bem escuros da marca, texto off-white; as cores de destaque continuam as mesmas */
+  --rz-fundo: #17120F;
+  --rz-card: #221B16;
+  --rz-campo: #2A221C;
+  --rz-borda: #3A3029;
+  --rz-borda-campo: #4A3E35;
+  --rz-grade: #3A3029;
+  --rz-texto: #F2EBE4;
+  --rz-texto-medio: #D3C7BC;
+  --rz-texto-suave: #A99B8F;
+  --rz-link: #7DB8E8;
+  --rz-tint-amarelo: #3D3016;
+  --rz-tint-verde: #1C3327;
+  color-scheme: dark;
+}
+
 a {
-  color: #2D73AC;
+  color: var(--rz-link);
   text-decoration: none;
 }
 
@@ -23,7 +57,7 @@ button {
 table,
 th,
 td {
-  border: 1px solid #E7DFD6;
+  border: 1px solid var(--rz-borda);
 }
 
 th,
@@ -36,13 +70,13 @@ html, body, #root {
   margin: 0;
   padding: 0;
   min-height: 100%;
-  background: #F6F3EF;
+  background: var(--rz-fundo);
 }
 
 body {
   overflow-x: hidden;
   font-family: Lexend, "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
-  color: #2A2019;
+  color: var(--rz-texto);
   -webkit-font-smoothing: antialiased;
 }
 
@@ -67,4 +101,8 @@ button:focus-visible {
 
 * {
   box-sizing: border-box;
+}
+/* campos sem estilo próprio acompanham o tema */
+input, select, textarea {
+  color: var(--rz-texto);
 }

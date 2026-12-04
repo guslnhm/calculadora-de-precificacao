@@ -51,10 +51,10 @@ const styles = {
   container: {
     fontFamily: "Arial, sans-serif",
     minHeight: "100vh",
-    backgroundColor: "#F6F3EF",
+    backgroundColor: "var(--rz-fundo)",
   },
   header: {
-    backgroundColor: "#FFFFFF",
+    backgroundColor: "var(--rz-card)",
     color: "#fff",
     padding: "16px 24px",
   },
@@ -80,7 +80,7 @@ const styles = {
     backgroundColor: "transparent",
   },
   linkAtivo: {
-    backgroundColor: "#E7DFD6",
+    backgroundColor: "var(--rz-borda)",
   },
   main: {
     padding: "24px",
@@ -111,6 +111,7 @@ import TrocarSenha from "./components/acesso/TrocarSenha";
 import NavMobile from "./components/NavMobile";
 import NavWeb from "./components/NavWeb";
 import useMobile from "./hooks/useMobile";
+import { useTema } from "./hooks/tema";
 import { authApi, limparSessao } from "./services/api";
 
 
@@ -161,6 +162,7 @@ function AreaLogada({ onSair }) {
 
   const senhaObrigatoria = !!eu?.trocarSenha;
   const mobile = useMobile();
+  const [tema, alternarTema] = useTema();
 
   if (mobile) {
     return (
@@ -177,6 +179,8 @@ function AreaLogada({ onSair }) {
           usuarioNome={usuarioNome}
           onTrocarSenha={() => setTrocandoSenha(true)}
           onSair={handleLogout}
+          tema={tema}
+          onAlternarTema={alternarTema}
         >
           {rotas(mentorado)}
         </NavMobile>
@@ -198,6 +202,8 @@ function AreaLogada({ onSair }) {
         usuarioNome={usuarioNome}
         onTrocarSenha={() => setTrocandoSenha(true)}
         onSair={handleLogout}
+        tema={tema}
+        onAlternarTema={alternarTema}
       />
 
       <main style={styles.main}>
@@ -254,11 +260,11 @@ function rotas(mentorado) {
 const styles = {
   container: {
     minHeight: "100vh",
-    backgroundColor: "#F6F3EF",
+    backgroundColor: "var(--rz-fundo)",
   },
   main: {
     padding: "24px",
-    backgroundColor: "#F6F3EF",
+    backgroundColor: "var(--rz-fundo)",
   },
   mainInner: {
     maxWidth: "1100px",
