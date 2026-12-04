@@ -21,9 +21,9 @@ import java.util.Set;
 public class FinanceiroPeriodos implements FonteFinanceiro {
 
     /** Compõem o valor das vendas da loja (o STORE_SUBSIDY entra com o sinal trocado: é desconto bancado pela loja). */
-    static final Set<String> VENDAS = Set.of("ORDER_PAYMENT", "IFOOD_SUBSIDY", "INDUSTRY_SUBSIDY", "CHAIN_SUBSIDY",
+    public static final Set<String> VENDAS = Set.of("ORDER_PAYMENT", "IFOOD_SUBSIDY", "INDUSTRY_SUBSIDY", "CHAIN_SUBSIDY",
             "DELIVERY_FEE_IFOOD", "SERVICE_FEE", "REFUND_SERVICE_FEE", "CONVENIENCE_FEE");
-    static final String DESCONTO_LOJA = "STORE_SUBSIDY";
+    public static final String DESCONTO_LOJA = "STORE_SUBSIDY";
 
     private static final String DIA = "coalesce((ref_data AT TIME ZONE 'America/Sao_Paulo')::date, periodo_inicio)";
 
