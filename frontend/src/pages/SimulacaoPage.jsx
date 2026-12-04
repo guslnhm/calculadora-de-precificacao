@@ -40,6 +40,17 @@ function InputPercentual({ label, value, onChange }) {
   );
 }
 
+/**
+ * Cupons do Hits iFood: o desconto que a loja banca depende do preço do item no cardápio.
+ * Fonte: Portal do Parceiro › Promoções › Hits iFood › Dúvidas e suporte ("Qual o valor do desconto por parte do parceiro?").
+ */
+const CUPONS_HITS = [
+  { chave: "cupom5", valor: 5, de: 15, ate: 24.99 },
+  { chave: "cupom8", valor: 8, de: 25, ate: 39.99 },
+  { chave: "cupom10", valor: 10, de: 40, ate: 59.99 },
+  { chave: "cupom13", valor: 13, de: 60, ate: 80, obs: "só pizzas" },
+];
+
 export default function SimulacaoPage() {
   const [lojas, setLojas] = useState([]);
   const [itens, setItens] = useState([]);
@@ -73,9 +84,7 @@ export default function SimulacaoPage() {
   const precosAtuais = resultado
     ? {
         base: baseParaCalculo,
-        cupom5: baseParaCalculo + 5,
-        cupom8: baseParaCalculo + 8,
-        cupom10: baseParaCalculo + 10,
+        ...Object.fromEntries(CUPONS_HITS.map((c) => [c.chave, baseParaCalculo + c.valor])),
       }
     : null;
 
@@ -455,65 +464,39 @@ export default function SimulacaoPage() {
               </div>
 
               <div style={styles.cuponsContainer}>
-                <div
-                  style={{
-                    ...styles.cardCupom,
-                    ...(precoSelecionado === "cupom5" ? styles.cardCupomSelected : {}),
-                  }}
-                  onClick={() => setPrecoSelecionado("cupom5")}
-                >
-                  <div style={styles.radioRow}>
-                    <input
-                      type="radio"
-                      name="precoSelecionado"
-                      checked={precoSelecionado === "cupom5"}
-                      onChange={() => setPrecoSelecionado("cupom5")}
-                    />
-                    <span style={styles.radioLabel}>Salvar</span>
-                  </div>
-                  <p style={styles.cupomTitulo}>Cupom de R$ 5</p>
-                  <p style={styles.cupomValor}>{formatarMoeda(precosAtuais.cupom5)}</p>
-                </div>
-
-                <div
-                  style={{
-                    ...styles.cardCupom,
-                    ...(precoSelecionado === "cupom8" ? styles.cardCupomSelected : {}),
-                  }}
-                  onClick={() => setPrecoSelecionado("cupom8")}
-                >
-                  <div style={styles.radioRow}>
-                    <input
-                      type="radio"
-                      name="precoSelecionado"
-                      checked={precoSelecionado === "cupom8"}
-                      onChange={() => setPrecoSelecionado("cupom8")}
-                    />
-                    <span style={styles.radioLabel}>Salvar</span>
-                  </div>
-                  <p style={styles.cupomTitulo}>Cupom de R$ 8</p>
-                  <p style={styles.cupomValor}>{formatarMoeda(precosAtuais.cupom8)}</p>
-                </div>
-
-                <div
-                  style={{
-                    ...styles.cardCupom,
-                    ...(precoSelecionado === "cupom10" ? styles.cardCupomSelected : {}),
-                  }}
-                  onClick={() => setPrecoSelecionado("cupom10")}
-                >
-                  <div style={styles.radioRow}>
-                    <input
-                      type="radio"
-                      name="precoSelecionado"
-                      checked={precoSelecionado === "cupom10"}
-                      onChange={() => setPrecoSelecionado("cupom10")}
-                    />
-                    <span style={styles.radioLabel}>Salvar</span>
-                  </div>
-                  <p style={styles.cupomTitulo}>Cupom de R$ 10</p>
-                  <p style={styles.cupomValor}>{formatarMoeda(precosAtuais.cupom10)}</p>
-                </div>
+                {CUPONS_HITS.map((c) => {
+                  const preco = precosAtuais[c.chave];
+                  const naFaixa = preco >= c.de && preco <= c.ate;
+                  return (
+                    <div
+                      key={c.chave}
+                      style={{
+                        ...styles.cardCupom,
+                        ...(precoSelecionado === c.chave ? styles.cardCupomSelected : {}),
+                      }}
+                      onClick={() => setPrecoSelecionado(c.chave)}
+                    >
+                      <div style={styles.radioRow}>
+                        <input
+                          type="radio"
+                          name="precoSelecionado"
+                          checked={precoSelecionado === c.chave}
+                          onChange={() => setPrecoSelecionado(c.chave)}
+                        />
+                        <span style={styles.radioLabel}>Salvar</span>
+                      </div>
+                      <p style={styles.cupomTitulo}>Cupom de {formatarMoeda(c.valor)}</p>
+                      <p style={styles.cupomFaixa}>
+                        Itens de {formatarMoeda(c.de)} a {formatarMoeda(c.ate)}
+                        {c.obs ? ` (${c.obs})` : ""}
+                      </p>
+                      <p style={styles.cupomValor}>{formatarMoeda(preco)}</p>
+                      <p style={{ ...styles.cupomFaixa, color: naFaixa ? "#2E7D32" : "#B3261E", fontWeight: 600 }}>
+                        {naFaixa ? "✓ Dentro da faixa" : "Fora da faixa deste cupom"}
+                      </p>
+                    </div>
+                  );
+                })}
               </div>
 
               <div style={styles.savePriceBox}>
@@ -761,7 +744,7 @@ const styles = {
 
   cuponsContainer: {
     display: "grid",
-    gridTemplateColumns: "repeat(3, 1fr)",
+    gridTemplateColumns: "repeat(auto-fit, minmax(160px, 1fr))",
     gap: "12px",
   },
 
@@ -777,6 +760,12 @@ const styles = {
     color: "#5E5046",
     fontWeight: "bold",
     marginBottom: "8px",
+  },
+
+  cupomFaixa: {
+    margin: "0 0 6px",
+    fontSize: "12px",
+    color: "#7A6B5D",
   },
 
   cupomValor: {
