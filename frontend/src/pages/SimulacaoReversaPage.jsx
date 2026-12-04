@@ -447,7 +447,7 @@ export default function SimulacaoReversaPage() {
 
 const styles = {
   page: {
-    color: "#2A2019",
+    color: "var(--rz-texto)",
     paddingBottom: "8px",
   },
 
@@ -456,12 +456,12 @@ const styles = {
   },
 
   pageTitle: {
-    color: "#2A2019",
+    color: "var(--rz-texto)",
     marginBottom: "8px",
   },
 
   pageSubtitle: {
-    color: "#5E5046",
+    color: "var(--rz-texto-medio)",
     margin: 0,
   },
 
@@ -473,8 +473,8 @@ const styles = {
   },
 
   formCard: {
-    backgroundColor: "#FFFFFF",
-    border: "1px solid #E7DFD6",
+    backgroundColor: "var(--rz-card)",
+    border: "1px solid var(--rz-borda)",
     borderRadius: "18px",
     padding: "22px",
     display: "grid",
@@ -483,8 +483,8 @@ const styles = {
   },
 
   resultCard: {
-    backgroundColor: "#FFFFFF",
-    border: "1px solid #E7DFD6",
+    backgroundColor: "var(--rz-card)",
+    border: "1px solid var(--rz-borda)",
     borderRadius: "18px",
     padding: "22px",
     minHeight: "100%",
@@ -494,7 +494,7 @@ const styles = {
   resultTitle: {
     marginTop: 0,
     marginBottom: "18px",
-    color: "#2A2019",
+    color: "var(--rz-texto)",
   },
 
   resultPlaceholder: {
@@ -503,7 +503,7 @@ const styles = {
   },
 
   resultPlaceholderText: {
-    color: "#5E5046",
+    color: "var(--rz-texto-medio)",
     margin: 0,
   },
 
@@ -513,16 +513,16 @@ const styles = {
   },
 
   label: {
-    color: "#5E5046",
+    color: "var(--rz-texto-medio)",
     fontSize: "14px",
   },
 
   input: {
-    backgroundColor: "#FBF9F6",
-    border: "1px solid #DCD3C9",
+    backgroundColor: "var(--rz-campo)",
+    border: "1px solid var(--rz-borda-campo)",
     padding: "12px 14px",
     borderRadius: "10px",
-    color: "#2A2019",
+    color: "var(--rz-texto)",
     outline: "none",
     fontSize: "15px",
   },
@@ -537,8 +537,8 @@ const styles = {
     display: "grid",
     gridTemplateColumns: "1fr 52px",
     alignItems: "stretch",
-    backgroundColor: "#FBF9F6",
-    border: "1px solid #DCD3C9",
+    backgroundColor: "var(--rz-campo)",
+    border: "1px solid var(--rz-borda-campo)",
     borderRadius: "10px",
     overflow: "hidden",
     minWidth: 0,
@@ -551,15 +551,15 @@ const styles = {
     minWidth: 0,
     padding: "12px 14px",
     backgroundColor: "transparent",
-    color: "#2A2019",
+    color: "var(--rz-texto)",
     fontSize: "15px",
   },
 
   percentualSuffix: {
-    backgroundColor: "#FBF9F6",
+    backgroundColor: "var(--rz-campo)",
     color: "#2D73AC",
     fontWeight: "bold",
-    borderLeft: "1px solid #DCD3C9",
+    borderLeft: "1px solid var(--rz-borda-campo)",
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
@@ -567,8 +567,8 @@ const styles = {
   },
 
   itemInfoBox: {
-    backgroundColor: "#FBF9F6",
-    border: "1px solid #DCD3C9",
+    backgroundColor: "var(--rz-campo)",
+    border: "1px solid var(--rz-borda-campo)",
     borderRadius: "12px",
     padding: "14px",
     display: "grid",
@@ -577,13 +577,13 @@ const styles = {
 
   itemInfoText: {
     margin: 0,
-    color: "#5E5046",
+    color: "var(--rz-texto-medio)",
     lineHeight: "1.5",
   },
 
   percentuaisBox: {
-    backgroundColor: "#FBF9F6",
-    border: "1px solid #DCD3C9",
+    backgroundColor: "var(--rz-campo)",
+    border: "1px solid var(--rz-borda-campo)",
     borderRadius: "12px",
     padding: "14px",
     display: "grid",
@@ -592,22 +592,22 @@ const styles = {
 
   percentuaisBoxText: {
     margin: 0,
-    color: "#5E5046",
+    color: "var(--rz-texto-medio)",
     lineHeight: "1.5",
   },
 
   resumoPercentuais: {
-    backgroundColor: "#FBF9F6",
-    color: "#2A2019",
+    backgroundColor: "var(--rz-campo)",
+    color: "var(--rz-texto)",
     padding: "12px 14px",
     borderRadius: "10px",
-    border: "1px solid #E7DFD6",
+    border: "1px solid var(--rz-borda)",
     fontWeight: "bold",
   },
 
   resumoPercentuaisErro: {
     backgroundColor: "rgba(45, 115, 172, 0.12)",
-    color: "#2A2019",
+    color: "var(--rz-texto)",
     border: "1px solid rgba(45, 115, 172, 0.35)",
   },
 
@@ -629,9 +629,9 @@ const styles = {
   },
 
   secondaryButton: {
-    backgroundColor: "#FBF9F6",
-    color: "#2A2019",
-    border: "1px solid #DCD3C9",
+    backgroundColor: "var(--rz-campo)",
+    color: "var(--rz-texto)",
+    border: "1px solid var(--rz-borda-campo)",
     padding: "12px 18px",
     borderRadius: "10px",
     cursor: "pointer",
@@ -657,7 +657,7 @@ const styles = {
   infoSection: {
     display: "grid",
     gap: "8px",
-    color: "#5E5046",
+    color: "var(--rz-texto-medio)",
     marginBottom: "20px",
   },
 
@@ -684,7 +684,7 @@ const styles = {
     margin: "10px 0",
     fontSize: "38px",
     fontWeight: "bold",
-    color: "#2A2019",
+    color: "var(--rz-texto)",
     lineHeight: 1,
   },
 
@@ -694,7 +694,7 @@ const styles = {
 
   highlightText: {
     margin: 0,
-    color: "#5E5046",
+    color: "var(--rz-texto-medio)",
     lineHeight: "1.5",
   },
 
@@ -702,13 +702,13 @@ const styles = {
     marginTop: "18px",
     padding: "16px",
     borderRadius: "14px",
-    backgroundColor: "#FBF9F6",
-    border: "1px solid #DCD3C9",
+    backgroundColor: "var(--rz-campo)",
+    border: "1px solid var(--rz-borda-campo)",
   },
 
   resultExplanationText: {
     margin: 0,
-    color: "#5E5046",
+    color: "var(--rz-texto-medio)",
     lineHeight: "1.5",
   },
 };

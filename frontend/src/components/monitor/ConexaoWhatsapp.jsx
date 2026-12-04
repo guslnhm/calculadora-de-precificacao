@@ -229,7 +229,7 @@ export default function ConexaoWhatsapp({ instancia = null, nome: nomeNumero = n
             <img
               src={qr.qrCode}
               alt="QR Code para conectar o WhatsApp"
-              style={{ width: "240px", height: "240px", background: "#fff", borderRadius: "10px", padding: "8px" }}
+              style={{ width: "240px", height: "240px", background: "var(--rz-card)", borderRadius: "10px", padding: "8px" }}
             />
           ) : (
             <div style={{ ...s.suave, width: "240px" }}>{qr.mensagem || "Gerando o QR Code…"}</div>

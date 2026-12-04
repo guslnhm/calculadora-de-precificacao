@@ -660,7 +660,7 @@ async function handleDesativarItem(item) {
 
 const styles = {
   page: {
-    color: "#2A2019",
+    color: "var(--rz-texto)",
   },
 
   pageHeader: {
@@ -673,7 +673,7 @@ const styles = {
 
   pageSubtitle: {
     margin: 0,
-    color: "#5E5046",
+    color: "var(--rz-texto-medio)",
   },
 
   layout: {
@@ -684,8 +684,8 @@ const styles = {
   },
 
   formCard: {
-    backgroundColor: "#FFFFFF",
-    border: "1px solid #E7DFD6",
+    backgroundColor: "var(--rz-card)",
+    border: "1px solid var(--rz-borda)",
     borderRadius: "18px",
     padding: "22px",
     display: "grid",
@@ -694,8 +694,8 @@ const styles = {
   },
 
   tableCard: {
-    backgroundColor: "#FFFFFF",
-    border: "1px solid #E7DFD6",
+    backgroundColor: "var(--rz-card)",
+    border: "1px solid var(--rz-borda)",
     borderRadius: "18px",
     padding: "22px",
     boxShadow: "0 14px 40px rgba(64, 44, 28, 0.08)",
@@ -733,26 +733,26 @@ const styles = {
   },
 
   label: {
-    color: "#5E5046",
+    color: "var(--rz-texto-medio)",
     fontSize: "14px",
   },
 
   input: {
-    backgroundColor: "#FBF9F6",
-    border: "1px solid #DCD3C9",
+    backgroundColor: "var(--rz-campo)",
+    border: "1px solid var(--rz-borda-campo)",
     padding: "12px 14px",
     borderRadius: "10px",
-    color: "#2A2019",
+    color: "var(--rz-texto)",
     outline: "none",
     fontSize: "15px",
   },
 
   textarea: {
-    backgroundColor: "#FBF9F6",
-    border: "1px solid #DCD3C9",
+    backgroundColor: "var(--rz-campo)",
+    border: "1px solid var(--rz-borda-campo)",
     padding: "12px 14px",
     borderRadius: "10px",
-    color: "#2A2019",
+    color: "var(--rz-texto)",
     outline: "none",
     fontSize: "15px",
     minHeight: "110px",
@@ -782,14 +782,14 @@ const styles = {
   },
 
   emptyText: {
-    color: "#5E5046",
+    color: "var(--rz-texto-medio)",
     margin: 0,
   },
 
   table: {
     width: "100%",
     borderCollapse: "collapse",
-    color: "#2A2019",
+    color: "var(--rz-texto)",
     tableLayout: "fixed",
     fontSize: "12px",
   },
@@ -801,17 +801,17 @@ const styles = {
 
   helperText: {
     margin: 0,
-    color: "#5E5046",
+    color: "var(--rz-texto-medio)",
     fontSize: "14px",
     lineHeight: "1.5",
   },
 
   fileInput: {
-    backgroundColor: "#FBF9F6",
-    border: "1px solid #DCD3C9",
+    backgroundColor: "var(--rz-campo)",
+    border: "1px solid var(--rz-borda-campo)",
     padding: "12px 14px",
     borderRadius: "10px",
-    color: "#2A2019",
+    color: "var(--rz-texto)",
     outline: "none",
     fontSize: "15px",
   },
@@ -827,8 +827,8 @@ const styles = {
     justifyContent: "center",
     padding: "10px 14px",
     borderRadius: "10px",
-    backgroundColor: "#FBF9F6",
-    border: "1px solid #DCD3C9",
+    backgroundColor: "var(--rz-campo)",
+    border: "1px solid var(--rz-borda-campo)",
     color: "#2D73AC",
     textDecoration: "none",
     fontSize: "14px",
@@ -837,9 +837,9 @@ const styles = {
   },
 
   secondaryButton: {
-    backgroundColor: "#FBF9F6",
-    color: "#2A2019",
-    border: "1px solid #DCD3C9",
+    backgroundColor: "var(--rz-campo)",
+    color: "var(--rz-texto)",
+    border: "1px solid var(--rz-borda-campo)",
     padding: "12px 18px",
     borderRadius: "10px",
     fontWeight: "bold",
@@ -889,7 +889,7 @@ const styles = {
     textAlign: "left",
     padding: "10px 12px",
     color: "#8A7B70",
-    borderBottom: "1px solid #DCD3C9",
+    borderBottom: "1px solid var(--rz-borda-campo)",
     whiteSpace: "nowrap",
     verticalAlign: "middle",
   },
@@ -898,7 +898,7 @@ const styles = {
     textAlign: "left",
     padding: "8px 12px",
     color: "#8A7B70",
-    borderBottom: "1px solid #DCD3C9",
+    borderBottom: "1px solid var(--rz-borda-campo)",
     fontSize: "12px",
     whiteSpace: "nowrap",
   },
@@ -927,7 +927,7 @@ const styles = {
 
   td: {
     padding: "9px 7px",
-    borderBottom: "1px solid #FBF9F6",
+    borderBottom: "1px solid var(--rz-campo)",
     verticalAlign: "middle",
     overflowWrap: "break-word",
   },

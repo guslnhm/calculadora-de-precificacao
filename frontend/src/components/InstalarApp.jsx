@@ -81,7 +81,7 @@ const styles = {
     alignItems: "center",
     gap: 12,
     padding: "12px 14px",
-    background: "#FFFFFF",
+    background: "var(--rz-card)",
     color: "#1F2A37",
     borderRadius: 14,
     boxShadow: "0 8px 28px rgba(0,0,0,0.18)",

@@ -5,14 +5,14 @@ import { useEffect, useState } from "react";
 export const FUSO = "America/Sao_Paulo";
 
 export const cores = {
-  // identidade RIZQ: azul céu, laranja, amarelo e marrom sobre fundo off-white
-  fundo: "#F6F3EF",
-  card: "#FFFFFF",
-  borda: "#E7DFD6",
-  bordaCampo: "#DCD3C9",
-  campo: "#FBF9F6",
-  texto: "#2A2019",
-  textoSuave: "#76675C",
+  // identidade RIZQ: azul céu, laranja, amarelo e marrom; fundo, texto e bordas vêm do tema (index.css)
+  fundo: "var(--rz-fundo)",
+  card: "var(--rz-card)",
+  borda: "var(--rz-borda)",
+  bordaCampo: "var(--rz-borda-campo)",
+  campo: "var(--rz-campo)",
+  texto: "var(--rz-texto)",
+  textoSuave: "var(--rz-texto-suave)",
   destaque: "#2D73AC", // azul de botão (Azul Céu um tom abaixo, para o texto branco ler bem)
   marca: "#509AD1", // Azul Céu
   laranja: "#E86E36",

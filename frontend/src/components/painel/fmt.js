@@ -12,7 +12,7 @@ export const cor = {
   total: "#734F37",
   bom: "#2E8B57",
   ruim: "#C9531E",
-  grade: "#E7DFD6",
+  grade: "var(--rz-grade)",
 };
 
 /** Cor das marcas verticais nos gráficos (alteração de cardápio): neutra, para não confundir com as séries. */

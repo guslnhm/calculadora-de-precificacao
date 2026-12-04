@@ -4,6 +4,10 @@ import { BrowserRouter } from "react-router-dom";
 import App from "./App";
 import InstalarApp from "./components/InstalarApp";
 import "./index.css";
+import { aplicarTema, temaSalvo } from "./hooks/tema";
+
+// aplica o tema antes de desenhar, para não piscar claro ao abrir no escuro
+aplicarTema(temaSalvo());
 
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>

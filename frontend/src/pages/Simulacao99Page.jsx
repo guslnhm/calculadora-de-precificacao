@@ -821,7 +821,7 @@ export default function Simulacao99Page() {
 
 const styles = {
   page: {
-    color: "#2A2019",
+    color: "var(--rz-texto)",
     paddingBottom: "8px",
   },
 
@@ -830,12 +830,12 @@ const styles = {
   },
 
   pageTitle: {
-    color: "#2A2019",
+    color: "var(--rz-texto)",
     marginBottom: "8px",
   },
 
   pageSubtitle: {
-    color: "#5E5046",
+    color: "var(--rz-texto-medio)",
     margin: 0,
   },
 
@@ -847,8 +847,8 @@ const styles = {
   },
 
   formCard: {
-    backgroundColor: "#FFFFFF",
-    border: "1px solid #E7DFD6",
+    backgroundColor: "var(--rz-card)",
+    border: "1px solid var(--rz-borda)",
     borderRadius: "18px",
     padding: "22px",
     display: "grid",
@@ -856,8 +856,8 @@ const styles = {
   },
 
   resultCard: {
-    backgroundColor: "#FFFFFF",
-    border: "1px solid #E7DFD6",
+    backgroundColor: "var(--rz-card)",
+    border: "1px solid var(--rz-borda)",
     borderRadius: "18px",
     padding: "22px",
   },
@@ -874,9 +874,9 @@ const styles = {
   input: {
     padding: "11px 12px",
     borderRadius: "8px",
-    border: "1px solid #DCD3C9",
-    backgroundColor: "#F6F3EF",
-    color: "#2A2019",
+    border: "1px solid var(--rz-borda-campo)",
+    backgroundColor: "var(--rz-fundo)",
+    color: "var(--rz-texto)",
   },
 
   inputPercentualWrapper: {
@@ -888,9 +888,9 @@ const styles = {
     boxSizing: "border-box",
     padding: "11px 36px 11px 12px",
     borderRadius: "8px",
-    border: "1px solid #DCD3C9",
-    backgroundColor: "#F6F3EF",
-    color: "#2A2019",
+    border: "1px solid var(--rz-borda-campo)",
+    backgroundColor: "var(--rz-fundo)",
+    color: "var(--rz-texto)",
   },
 
   percentualSuffix: {
@@ -912,8 +912,8 @@ const styles = {
     justifyContent: "space-between",
     padding: "12px",
     borderRadius: "10px",
-    backgroundColor: "#F6F3EF",
-    border: "1px solid #DCD3C9",
+    backgroundColor: "var(--rz-fundo)",
+    border: "1px solid var(--rz-borda-campo)",
   },
 
   percentualResumo: {
@@ -921,8 +921,8 @@ const styles = {
     justifyContent: "space-between",
     padding: "12px",
     borderRadius: "10px",
-    backgroundColor: "#F6F3EF",
-    border: "1px solid #DCD3C9",
+    backgroundColor: "var(--rz-fundo)",
+    border: "1px solid var(--rz-borda-campo)",
   },
 
   percentualResumoErro: {
@@ -942,16 +942,16 @@ const styles = {
     cursor: "pointer",
     fontWeight: 700,
     backgroundColor: "#F4B83F",
-    color: "#2A2019",
+    color: "var(--rz-texto)",
   },
 
   secondaryButton: {
-    border: "1px solid #DCD3C9",
+    border: "1px solid var(--rz-borda-campo)",
     borderRadius: "8px",
     padding: "11px 16px",
     cursor: "pointer",
-    backgroundColor: "#FBF9F6",
-    color: "#2A2019",
+    backgroundColor: "var(--rz-campo)",
+    color: "var(--rz-texto)",
   },
 
   disabledButton: {
@@ -968,19 +968,19 @@ const styles = {
   },
 
   infoSection: {
-    color: "#5E5046",
+    color: "var(--rz-texto-medio)",
     paddingBottom: "12px",
-    borderBottom: "1px solid #DCD3C9",
+    borderBottom: "1px solid var(--rz-borda-campo)",
     marginBottom: "14px",
   },
 
   priceCard: {
-    border: "1px solid #DCD3C9",
+    border: "1px solid var(--rz-borda-campo)",
     borderRadius: "12px",
     padding: "14px",
     marginBottom: "10px",
     cursor: "pointer",
-    backgroundColor: "#F6F3EF",
+    backgroundColor: "var(--rz-fundo)",
   },
 
   priceCardHighlight: {
@@ -1005,14 +1005,14 @@ const styles = {
 
   priceTitle: {
     margin: "0 0 5px",
-    color: "#5E5046",
+    color: "var(--rz-texto-medio)",
   },
 
   priceValue: {
     margin: 0,
     fontSize: "24px",
     fontWeight: 700,
-    color: "#2A2019",
+    color: "var(--rz-texto)",
   },
 
   editablePriceBox: {
@@ -1034,8 +1034,8 @@ const styles = {
     padding: "8px 10px",
     borderRadius: "8px",
     border: "1px solid #E0A42A",
-    backgroundColor: "#FFFFFF",
-    color: "#2A2019",
+    backgroundColor: "var(--rz-card)",
+    color: "var(--rz-texto)",
     fontSize: "22px",
     fontWeight: 700,
     outline: "none",
@@ -1051,7 +1051,7 @@ const styles = {
   cmvPercentual: {
     display: "block",
     marginTop: "8px",
-    color: "#2A2019",
+    color: "var(--rz-texto)",
     fontSize: "14px",
     fontWeight: 700,
   },
@@ -1063,13 +1063,13 @@ const styles = {
   },
 
   saveBox: {
-    borderTop: "1px solid #DCD3C9",
+    borderTop: "1px solid var(--rz-borda-campo)",
     marginTop: "14px",
     paddingTop: "14px",
   },
 
   saveText: {
-    color: "#5E5046",
+    color: "var(--rz-texto-medio)",
   },
 
   erro: {
@@ -1083,17 +1083,17 @@ const styles = {
   },
 
   copartCard: {
-    border: "1px solid #DCD3C9",
+    border: "1px solid var(--rz-borda-campo)",
     borderRadius: "12px",
-    backgroundColor: "#F6F3EF",
+    backgroundColor: "var(--rz-fundo)",
     overflow: "hidden",
     marginBottom: "10px",
   },
 
   copartHeader: {
     padding: "11px 12px",
-    borderBottom: "1px solid #DCD3C9",
-    color: "#2A2019",
+    borderBottom: "1px solid var(--rz-borda-campo)",
+    color: "var(--rz-texto)",
     fontSize: "14px",
   },
 
@@ -1103,7 +1103,7 @@ const styles = {
     gap: "8px",
     padding: "9px 10px",
     cursor: "pointer",
-    borderBottom: "1px solid #FBF9F6",
+    borderBottom: "1px solid var(--rz-campo)",
   },
 
   copartRowSelected: {
@@ -1129,17 +1129,17 @@ const styles = {
   copartValue: {
     whiteSpace: "nowrap",
     fontSize: "16px",
-    color: "#2A2019",
+    color: "var(--rz-texto)",
   },
 
   saveParametersButton: {
     width: "100%",
-    border: "1px solid #DCD3C9",
+    border: "1px solid var(--rz-borda-campo)",
     borderRadius: "8px",
     padding: "11px 16px",
     cursor: "pointer",
     fontWeight: 700,
-    backgroundColor: "#FBF9F6",
-    color: "#2A2019",
+    backgroundColor: "var(--rz-campo)",
+    color: "var(--rz-texto)",
   },
 };

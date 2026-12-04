@@ -98,10 +98,10 @@ export default function LoginPage({ onLogin }) {
 const styles = {
   container: {
     minHeight: "100vh",
-    backgroundColor: "#FFFFFF",
+    backgroundColor: "var(--rz-card)",
     display: "grid",
     gridTemplateColumns: "minmax(0, 1.1fr) minmax(0, 1fr)",
-    color: "#2A2019",
+    color: "var(--rz-texto)",
   },
   ceu: {
     background: `linear-gradient(0deg, rgba(36, 96, 150, 0.6) 0%, rgba(36, 96, 150, 0) 55%), #509AD1 url(${ceu}) center / cover`,
@@ -154,15 +154,15 @@ const styles = {
   },
   label: {
     fontSize: "13px",
-    color: "#76675C",
+    color: "var(--rz-texto-suave)",
   },
   input: {
     width: "100%",
     padding: "12px 14px",
     borderRadius: "10px",
-    border: "1px solid #DCD3C9",
-    background: "#FBF9F6",
-    color: "#2A2019",
+    border: "1px solid var(--rz-borda-campo)",
+    background: "var(--rz-campo)",
+    color: "var(--rz-texto)",
     fontSize: "16px",
     outline: "none",
   },
@@ -187,7 +187,7 @@ const styles = {
   },
   ajuda: {
     margin: 0,
-    color: "#76675C",
+    color: "var(--rz-texto-suave)",
     fontSize: "13px",
     lineHeight: 1.5,
   },

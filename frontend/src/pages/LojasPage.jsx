@@ -607,7 +607,7 @@ export default function LojasPage() {
 
 const styles = {
   page: {
-    color: "#2A2019",
+    color: "var(--rz-texto)",
   },
 
   pageHeader: {
@@ -620,7 +620,7 @@ const styles = {
 
   pageSubtitle: {
     margin: 0,
-    color: "#5E5046",
+    color: "var(--rz-texto-medio)",
   },
 
   layout: {
@@ -631,8 +631,8 @@ const styles = {
   },
 
   formCard: {
-    backgroundColor: "#FFFFFF",
-    border: "1px solid #E7DFD6",
+    backgroundColor: "var(--rz-card)",
+    border: "1px solid var(--rz-borda)",
     borderRadius: "18px",
     padding: "22px",
     display: "grid",
@@ -640,8 +640,8 @@ const styles = {
   },
 
   tableCard: {
-    backgroundColor: "#FFFFFF",
-    border: "1px solid #E7DFD6",
+    backgroundColor: "var(--rz-card)",
+    border: "1px solid var(--rz-borda)",
     borderRadius: "18px",
     padding: "22px",
   },
@@ -659,9 +659,9 @@ const styles = {
   },
 
   badge: {
-    backgroundColor: "#FBF9F6",
+    backgroundColor: "var(--rz-campo)",
     color: "#2D73AC",
-    border: "1px solid #DCD3C9",
+    border: "1px solid var(--rz-borda-campo)",
     borderRadius: "999px",
     padding: "6px 12px",
     fontSize: "13px",
@@ -673,33 +673,33 @@ const styles = {
   },
 
   label: {
-    color: "#5E5046",
+    color: "var(--rz-texto-medio)",
     fontSize: "14px",
   },
 
   input: {
-    backgroundColor: "#FBF9F6",
-    border: "1px solid #DCD3C9",
+    backgroundColor: "var(--rz-campo)",
+    border: "1px solid var(--rz-borda-campo)",
     padding: "12px 14px",
     borderRadius: "10px",
-    color: "#2A2019",
+    color: "var(--rz-texto)",
     outline: "none",
     fontSize: "15px",
   },
 
   textarea: {
-    backgroundColor: "#FBF9F6",
-    border: "1px solid #DCD3C9",
+    backgroundColor: "var(--rz-campo)",
+    border: "1px solid var(--rz-borda-campo)",
     padding: "12px 14px",
     borderRadius: "10px",
-    color: "#2A2019",
+    color: "var(--rz-texto)",
     minHeight: "100px",
     resize: "vertical",
   },
 
   plataformasBox: {
-    backgroundColor: "#F6F3EF",
-    border: "1px solid #DCD3C9",
+    backgroundColor: "var(--rz-fundo)",
+    border: "1px solid var(--rz-borda-campo)",
     borderRadius: "12px",
     padding: "14px",
     display: "grid",
@@ -715,7 +715,7 @@ const styles = {
     alignItems: "center",
     gap: "9px",
     cursor: "pointer",
-    color: "#5E5046",
+    color: "var(--rz-texto-medio)",
   },
 
   primaryButton: {
@@ -729,9 +729,9 @@ const styles = {
   },
 
   secondaryButton: {
-    backgroundColor: "#FBF9F6",
-    color: "#2A2019",
-    border: "1px solid #DCD3C9",
+    backgroundColor: "var(--rz-campo)",
+    color: "var(--rz-texto)",
+    border: "1px solid var(--rz-borda-campo)",
     padding: "10px 16px",
     borderRadius: "8px",
     cursor: "pointer",
@@ -755,12 +755,12 @@ const styles = {
     textAlign: "left",
     padding: "10px",
     color: "#8A7B70",
-    borderBottom: "1px solid #DCD3C9",
+    borderBottom: "1px solid var(--rz-borda-campo)",
   },
 
   td: {
     padding: "12px 10px",
-    borderBottom: "1px solid #FBF9F6",
+    borderBottom: "1px solid var(--rz-campo)",
     verticalAlign: "middle",
   },
 
@@ -771,8 +771,8 @@ const styles = {
   },
 
   platformBadge: {
-    backgroundColor: "#FBF9F6",
-    border: "1px solid #DCD3C9",
+    backgroundColor: "var(--rz-campo)",
+    border: "1px solid var(--rz-borda-campo)",
     borderRadius: "999px",
     padding: "4px 9px",
     fontSize: "12px",
@@ -842,8 +842,8 @@ const styles = {
   maxWidth: "500px",
   maxHeight: "90vh",
   overflowY: "auto",
-  backgroundColor: "#FFFFFF",
-  border: "1px solid #DCD3C9",
+  backgroundColor: "var(--rz-card)",
+  border: "1px solid var(--rz-borda-campo)",
   borderRadius: "18px",
   padding: "24px",
   boxShadow: "0 20px 70px rgba(42, 32, 25, 0.45)",

@@ -163,9 +163,9 @@ const styles = {
     boxSizing: "border-box",
     padding: "12px 14px",
     borderRadius: "10px",
-    border: "1px solid #DCD3C9",
-    backgroundColor: "#FBF9F6",
-    color: "#2A2019",
+    border: "1px solid var(--rz-borda-campo)",
+    backgroundColor: "var(--rz-campo)",
+    color: "var(--rz-texto)",
     outline: "none",
     fontSize: "15px",
   },
@@ -183,8 +183,8 @@ const styles = {
     zIndex: 1000,
     maxHeight: "280px",
     overflowY: "auto",
-    backgroundColor: "#FFFFFF",
-    border: "1px solid #DCD3C9",
+    backgroundColor: "var(--rz-card)",
+    border: "1px solid var(--rz-borda-campo)",
     borderRadius: "10px",
     boxShadow: "0 14px 35px rgba(64, 44, 28, 0.12)",
   },
@@ -192,9 +192,9 @@ const styles = {
   option: {
     width: "100%",
     border: "none",
-    borderBottom: "1px solid #FBF9F6",
+    borderBottom: "1px solid var(--rz-campo)",
     backgroundColor: "transparent",
-    color: "#2A2019",
+    color: "var(--rz-texto)",
     padding: "11px 12px",
     cursor: "pointer",
     textAlign: "left",
@@ -205,7 +205,7 @@ const styles = {
   },
 
   optionSelected: {
-    backgroundColor: "#FBF9F6",
+    backgroundColor: "var(--rz-campo)",
   },
 
   nome: {

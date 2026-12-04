@@ -296,7 +296,7 @@ export default function FinanceiroIfood({ mobile }) {
           <div style={{ fontWeight: 700 }}>Financeiro iFood</div>
           {situacao && (
             <span style={{ fontSize: 12, padding: "2px 8px", borderRadius: 10,
-              background: situacao.homologacao ? "#FFF3D6" : "#E3F3EA", color: cor.texto }}>
+              background: situacao.homologacao ? "var(--rz-tint-amarelo)" : "var(--rz-tint-verde)", color: cor.texto }}>
               {!situacao.configurado ? "app não configurado" : situacao.homologacao ? "ambiente de teste do iFood" : "produção"}
             </span>
           )}
