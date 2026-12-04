@@ -20,8 +20,8 @@ public interface ItensDoRelatorio {
     /**
      * Um pedido que o relatório dá como valido (concluído ou cancelamento parcial).
      *
-     * @param gmv     o que o Analytics soma no faturamento: itens + taxa de entrega - desconto bancado pela loja
-     * @param itens   itens (no cancelamento parcial, só o que ficou)
+     * @param gmv     o que o Analytics soma no faturamento: itens que ficaram + taxa de entrega - desconto da loja
+     * @param itens   valor dos itens integral (no cancelamento parcial, sem descontar o que foi cancelado)
      * @param taxa    taxa de entrega cheia
      * @param liquido o que o iFood repassou à loja por ele
      */
@@ -29,9 +29,9 @@ public interface ItensDoRelatorio {
     }
 
     /**
-     * @param itens                itens dos pedidos que valeram (sem cancelados; cancelamento parcial só com o que ficou)
+     * @param itens                itens dos pedidos que valeram, integral (sem cancelados; cancelamento parcial não desconta)
      * @param taxaEntrega          taxa de entrega cheia desses pedidos
-     * @param canceladosPagos      pedidos cancelados que o iFood pagou à loja (líquido > 0)
+     * @param canceladosPagos      pedidos cancelados com reembolso à loja no motivo do Portal
      * @param itensCanceladosPagos valor dos itens desses pedidos
      * @param cancelados           pedidos que o relatório dá como cancelados
      * @param gmvCancelados        GMV desses cancelados (itens + taxa - desconto da loja)
@@ -48,6 +48,19 @@ public interface ItensDoRelatorio {
     /** Chave: id curto da loja + "|" + dia (yyyy-MM-dd). Só os dias que já estão na base. */
     Map<String, Valores> buscar(Collection<String> idsLoja, LocalDate de, LocalDate ate);
 
+    /**
+     * Cancelado pago = o Portal diz que o iFood reembolsou a loja (coluna "motivo da impossibilidade de contestar"):
+     * "o reembolso já foi aprovado para sua loja" ou "o iFood proativamente reembolsou sua loja".
+     */
+    static boolean reembolsoParaLoja(String motivo) {
+        if (motivo == null) {
+            return false;
+        }
+        String m = java.text.Normalizer.normalize(motivo, java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "").toLowerCase(java.util.Locale.ROOT);
+        return m.contains("reembolso ja foi aprovado para sua loja") || m.contains("proativamente reembolsou sua loja");
+    }
+
     static String chave(String idLoja, LocalDate dia) {
         return idLoja + "|" + dia;
     }
@@ -55,8 +68,9 @@ public interface ItensDoRelatorio {
     /**
      * Pedido concluído que o iFood cancelou depois (reembolsou o cliente) continua "CONCLUIDO" no relatório, mas o
      * Analytics já o conta como cancelado e o tira do faturamento. Aqui acha esse pedido (ou dois) pelo GMV que
-     * sobra nos cancelados do Analytics e o tira dos itens e da taxa; se a loja recebeu por ele, entra nos
-     * cancelados pagos. Sem diferença, ou sem um pedido que bata com ela, devolve como está.
+     * sobra nos cancelados do Analytics e o tira dos itens e da taxa; como o relatório ainda não traz o motivo,
+     * sem motivo de reembolso no relatório, não entra nos cancelados pagos. Sem diferença, ou sem um pedido que bata
+     * com ela, devolve como está.
      */
     static Valores conciliar(Valores v, int canceladosApi, BigDecimal gmvCanceladoApi) {
         if (v == null || gmvCanceladoApi == null || canceladosApi <= v.cancelados() || v.pedidos().isEmpty()) {
@@ -72,19 +86,14 @@ public interface ItensDoRelatorio {
         }
         BigDecimal itens = v.itens();
         BigDecimal taxa = v.taxaEntrega();
-        int pagos = v.canceladosPagos();
-        BigDecimal itensPagos = v.itensCanceladosPagos();
         for (Pedido p : achados) {
             itens = itens.subtract(p.itens());
             taxa = taxa.subtract(p.taxa());
-            if (p.liquido() != null && p.liquido().signum() > 0) {
-                pagos++;
-                itensPagos = itensPagos.add(p.itens());
-            }
         }
         List<Pedido> resto = new ArrayList<>(v.pedidos());
         achados.forEach(resto::remove);
-        return new Valores(itens, taxa, pagos, itensPagos, v.cancelados() + achados.size(),
+        // sem o motivo do Portal (o relatório ainda dá o pedido como concluído), não conta como cancelado pago
+        return new Valores(itens, taxa, v.canceladosPagos(), v.itensCanceladosPagos(), v.cancelados() + achados.size(),
                 v.gmvCancelados().add(sobra), resto);
     }
 
