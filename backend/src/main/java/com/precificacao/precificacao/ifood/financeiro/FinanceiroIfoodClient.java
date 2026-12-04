@@ -39,7 +39,7 @@ public class FinanceiroIfoodClient {
                                  @Value("${IFOOD_FIN_CLIENT_SECRET:}") String clientSecret,
                                  @Value("${IFOOD_FIN_HOMOLOGACAO:true}") boolean homologacao) {
         IfoodProperties p = new IfoodProperties(clientId, clientSecret, base.baseUrl(), base.fuso(),
-                base.timeoutSegundos(), base.maxTentativas());
+                Math.max(60, base.timeoutSegundos()), base.maxTentativas());   // páginas de vendas são lentas
         this.configurado = p.configurado();
         this.homologacao = homologacao;
         this.clientId = clientId == null ? "" : clientId.trim();
