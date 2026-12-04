@@ -36,28 +36,32 @@ function porDiaDaSemana(dias) {
   }));
 }
 
-function GrupoCustos({ titulo, explicacao, linhas, total, pct, corBarra }) {
+const COR_FIXOS = "#734F37"; // marrom da marca (não confundir com o laranja do iFood e o azul da 99 logo abaixo)
+const COR_VARIAVEIS = "#F4B83F"; // amarelo da marca
+const COR_LOJA = "#2E8B57"; // verde: o que fica com a loja
+
+/** Cartão de um pedaço da barra de custos: valor, % do faturamento, explicação e as linhas que compõem. */
+function CartaoCustos({ titulo, corBorda, valor, pct, explicacao, linhas = [], rodape }) {
   return (
-    <div style={{ minWidth: 0 }}>
+    <div style={{ border: `1px solid ${cor.borda}`, borderLeft: `4px solid ${corBorda}`, borderRadius: 10, padding: "10px 14px",
+                  display: "grid", gap: 6, alignContent: "start", minWidth: 0 }}>
       <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
-        <span style={{ fontWeight: 700 }}>{titulo}</span>
-        <span style={{ marginLeft: "auto", fontWeight: 700 }}>{reais(total)}</span>
-        <span style={{ color: cor.textoSuave, fontSize: 12 }}>{percentual(pct)} do faturamento</span>
+        <b>{titulo}</b>
+        <span style={{ marginLeft: "auto", fontSize: 12, color: cor.textoSuave }}>{percentual(pct)} do faturamento</span>
       </div>
-      <div style={{ fontSize: 12, color: cor.textoSuave, margin: "2px 0 8px" }}>{explicacao}</div>
+      <div style={{ fontSize: 20, fontWeight: 700 }}>{reais(valor)}</div>
+      <div style={{ fontSize: 12, color: cor.textoSuave }}>{explicacao}</div>
       {linhas.map((l) => (
-        <div key={l.chave} style={{ padding: "6px 0", borderTop: `1px solid ${cor.grade}` }}>
-          <div style={{ display: "flex", gap: 8, fontSize: 13 }}>
+        <div key={l.chave} style={{ fontSize: 13, paddingTop: 6, borderTop: `1px solid ${cor.grade}` }}>
+          <div style={{ display: "flex", gap: 8 }}>
             <span>{l.nome}</span>
             <span style={{ marginLeft: "auto", fontWeight: 600 }}>{reais(l.valor)}</span>
-            <span style={{ width: 56, textAlign: "right", color: cor.textoSuave }}>{percentual(l.percentual)}</span>
+            <span style={{ color: cor.textoSuave, minWidth: 44, textAlign: "right" }}>{percentual(l.percentual)}</span>
           </div>
-          <div style={{ height: 4, background: cor.grade, borderRadius: 2, marginTop: 4 }}>
-            <div style={{ width: `${Math.min(100, (Number(l.percentual) || 0) * 100 / 0.3)}%`, height: 4, background: corBarra, borderRadius: 2 }} />
-          </div>
-          <div style={{ fontSize: 11, color: cor.textoSuave, marginTop: 2 }}>{l.detalhe}</div>
+          <div style={{ fontSize: 11, color: cor.textoSuave }}>{l.detalhe}</div>
         </div>
       ))}
+      {rodape && <div style={{ fontSize: 11, color: cor.textoSuave, paddingTop: 6, borderTop: `1px solid ${cor.grade}` }}>{rodape}</div>}
     </div>
   );
 }
@@ -86,19 +90,44 @@ function CustosIfood({ chave, inicio, fim }) {
       </div>
     );
   }
+  const itens = Number(dados.faturamentoItens) || 0;
+  const fixos = Number(dados.totalPlataforma) || 0;
+  const variaveis = Number(dados.totalMarketing) || 0;
+  const loja = Math.max(0, itens - fixos - variaveis);
+  const fatias = [
+    { nome: "Custos fixos", cor: COR_FIXOS, valor: fixos },
+    { nome: "Custos variáveis", cor: COR_VARIAVEIS, valor: variaveis },
+    { nome: "Fica com a loja", cor: COR_LOJA, valor: loja },
+  ];
+  const fracao = (v) => (itens ? v / itens : null);
   return (
-    <div style={{ display: "grid", gap: 14 }}>
-      <div style={{ display: "flex", gap: 16, flexWrap: "wrap", fontSize: 13 }}>
-        <span>Faturamento em itens <b>{reais(dados.faturamentoItens)}</b></span>
-        <span>Pedidos <b>{inteiro(dados.pedidos)}</b></span>
-        <span>Líquido do relatório <b>{reais(dados.valorLiquido)}</b></span>
-        <span style={{ color: cor.textoSuave }}>Promoções bancadas pelo iFood (não custam à loja): {reais(dados.promocoesIfood)}</span>
+    <div style={{ display: "grid", gap: 12 }}>
+      <div style={{ fontSize: 13 }}>
+        Para onde foram os <b>{reais(itens)}</b> vendidos em itens ({inteiro(dados.pedidos)} pedidos):
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(300px, 100%), 1fr))", gap: 20 }}>
-        <GrupoCustos titulo="Custos fixos" explicacao="taxas do iFood sobre cada venda; a loja não escolhe"
-               linhas={dados.plataforma} total={dados.totalPlataforma} pct={dados.percentualPlataforma} corBarra={cor.serie1} />
-        <GrupoCustos titulo="Custos variáveis" explicacao="promoções e cupons que a loja escolhe bancar"
-               linhas={dados.marketing} total={dados.totalMarketing} pct={dados.percentualMarketing} corBarra={cor.serie2} />
+      <div style={{ display: "flex", height: 14, borderRadius: 7, overflow: "hidden", gap: 2, background: cor.grade }}>
+        {fatias.map((f) => (
+          <div key={f.nome} title={`${f.nome}: ${reais(f.valor)} (${percentual(fracao(f.valor))})`}
+               style={{ width: `${itens ? (f.valor / itens) * 100 : 0}%`, background: f.cor }} />
+        ))}
+      </div>
+      <div style={{ display: "flex", gap: 14, flexWrap: "wrap", fontSize: 12, color: cor.textoSuave }}>
+        {fatias.map((f) => (
+          <span key={f.nome} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <span style={{ width: 10, height: 10, borderRadius: 3, background: f.cor, display: "inline-block" }} />
+            {f.nome} <b style={{ color: cor.texto }}>{percentual(fracao(f.valor))}</b>
+          </span>
+        ))}
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(240px, 100%), 1fr))", gap: 12 }}>
+        <CartaoCustos titulo="Custos fixos" corBorda={COR_FIXOS} valor={fixos} pct={fracao(fixos)}
+                      explicacao="taxas do iFood sobre cada venda; a loja não escolhe" linhas={dados.plataforma} />
+        <CartaoCustos titulo="Custos variáveis" corBorda={COR_VARIAVEIS} valor={variaveis} pct={fracao(variaveis)}
+                      explicacao="promoções e cupons que a loja escolhe bancar" linhas={dados.marketing} />
+        <CartaoCustos titulo="Fica com a loja" corBorda={COR_LOJA} valor={loja} pct={fracao(loja)}
+                      explicacao="itens vendidos − custos fixos − custos variáveis"
+                      rodape={<>Líquido no relatório do iFood: <b>{reais(dados.valorLiquido)}</b> (a diferença vem dos cancelamentos parciais).
+                        Promoções bancadas pelo iFood, que não custam à loja: <b>{reais(dados.promocoesIfood)}</b>.</>} />
       </div>
       <div style={{ fontSize: 12, color: cor.textoSuave, background: cor.campo, borderRadius: 8, padding: "8px 10px" }}>
         <b>Versão parcial</b> (relatório de pedidos do Portal, só iFood, pedidos concluídos e com cancelamento parcial).
