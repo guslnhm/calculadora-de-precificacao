@@ -101,6 +101,21 @@ public class IfoodHttp {
         }
     }
 
+    /** Corpo como texto; o iFood às vezes manda o erro do token comprimido (gzip) mesmo sem pedirmos. */
+    static String texto(byte[] corpo) {
+        if (corpo == null) {
+            return "";
+        }
+        if (corpo.length > 2 && (corpo[0] & 0xff) == 0x1f && (corpo[1] & 0xff) == 0x8b) {
+            try (java.util.zip.GZIPInputStream in = new java.util.zip.GZIPInputStream(new java.io.ByteArrayInputStream(corpo))) {
+                return new String(in.readAllBytes(), StandardCharsets.UTF_8);
+            } catch (IOException e) {
+                return "(corpo comprimido ilegível)";
+            }
+        }
+        return new String(corpo, StandardCharsets.UTF_8);
+    }
+
     private void buscarToken() {
         if (!props.configurado()) {
             throw new IfoodException(0, "Credenciais do iFood não configuradas (IFOOD_CLIENT_ID e IFOOD_CLIENT_SECRET)", null);
@@ -114,22 +129,23 @@ public class IfoodHttp {
                 .header("Accept", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(form))
                 .build();
-        HttpResponse<String> resp;
+        HttpResponse<byte[]> bruta;
         try {
-            resp = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+            bruta = http.send(req, HttpResponse.BodyHandlers.ofByteArray());
         } catch (IOException e) {
             throw new IfoodException("Falha de rede ao obter token do iFood: " + e.getMessage(), e);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IfoodException("Interrompido ao obter token do iFood", e);
         }
-        if (resp.statusCode() != 200) {
-            throw new IfoodException(resp.statusCode(), "falha ao obter token (confira clientId/clientSecret)", resp.body());
+        String corpo = texto(bruta.body());
+        if (bruta.statusCode() != 200) {
+            throw new IfoodException(bruta.statusCode(), "falha ao obter token (confira clientId/clientSecret)", corpo);
         }
-        JsonNode body = ler(resp.body());
+        JsonNode body = ler(corpo);
         String novo = body.path("accessToken").asText(null);
         if (novo == null || novo.isBlank()) {
-            throw new IfoodException(resp.statusCode(), "resposta de token sem accessToken", resp.body());
+            throw new IfoodException(bruta.statusCode(), "resposta de token sem accessToken", corpo);
         }
         long expira = body.path("expiresIn").asLong(3600);
         // renova 5 min antes de expirar (ou na metade, se o token for curto)
@@ -188,9 +204,9 @@ public class IfoodHttp {
                 b.method(metodo, HttpRequest.BodyPublishers.noBody());
             }
 
-            HttpResponse<String> resp;
+            HttpResponse<byte[]> resp;
             try {
-                resp = http.send(b.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+                resp = http.send(b.build(), HttpResponse.BodyHandlers.ofByteArray());
             } catch (IOException e) {
                 if (tentativa >= props.maxTentativas()) {
                     throw new IfoodException("Falha de rede em " + metodo + " " + caminho + ": " + e.getMessage(), e);
@@ -203,6 +219,7 @@ public class IfoodHttp {
             }
 
             int status = resp.statusCode();
+            String corpo = texto(corpo);
             if (status == 401 && !renovouToken) {
                 renovouToken = true;
                 token(true);
@@ -210,15 +227,15 @@ public class IfoodHttp {
             }
             if (status == 429 || status >= 500) {
                 if (tentativa >= props.maxTentativas()) {
-                    throw new IfoodException(status, "limite de tentativas esgotado em " + metodo + " " + caminho, resp.body());
+                    throw new IfoodException(status, "limite de tentativas esgotado em " + metodo + " " + caminho, corpo);
                 }
                 aguardar(tentativa++, resp.headers().firstValue("Retry-After").orElse(null));
                 continue;
             }
             if (status < 200 || status >= 300) {
-                throw new IfoodException(status, metodo + " " + caminho, resp.body());
+                throw new IfoodException(status, metodo + " " + caminho, corpo);
             }
-            return ler(resp.body());
+            return ler(corpo);
         }
     }
 
