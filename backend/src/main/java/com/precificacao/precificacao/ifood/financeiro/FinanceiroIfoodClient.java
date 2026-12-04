@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.precificacao.precificacao.ifood.IfoodHttp;
 import com.precificacao.precificacao.ifood.IfoodProperties;
+import com.precificacao.precificacao.ifood.merchant.IfoodMerchantClient;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -30,8 +31,9 @@ public class FinanceiroIfoodClient {
     private final IfoodHttp httpSemHomologacao;
     private final boolean configurado;
     private final boolean homologacao;
+    private final IfoodMerchantClient appPrincipal;
 
-    public FinanceiroIfoodClient(IfoodProperties base, ObjectMapper mapper,
+    public FinanceiroIfoodClient(IfoodProperties base, ObjectMapper mapper, IfoodMerchantClient appPrincipal,
                                  @Value("${IFOOD_FIN_CLIENT_ID:}") String clientId,
                                  @Value("${IFOOD_FIN_CLIENT_SECRET:}") String clientSecret,
                                  @Value("${IFOOD_FIN_HOMOLOGACAO:true}") boolean homologacao) {
@@ -39,6 +41,7 @@ public class FinanceiroIfoodClient {
                 base.timeoutSegundos(), base.maxTentativas());
         this.configurado = p.configurado();
         this.homologacao = homologacao;
+        this.appPrincipal = appPrincipal;
         this.http = new IfoodHttp(p, mapper);
         this.httpSemHomologacao = new IfoodHttp(p, mapper);
         if (homologacao) {
@@ -62,9 +65,15 @@ public class FinanceiroIfoodClient {
     public record Loja(String merchantId, String nome) {
     }
 
+    /**
+     * Lojas para coletar. O app Financeiro usa só o módulo Financial: em produção a lista vem do app principal do
+     * painel (que já tem o módulo Merchant); a loja que não autorizou o Financeiro responde 403 e fica marcada.
+     * No ambiente de teste, a loja de teste só aparece para o app de teste, então lista por ele mesmo.
+     */
     public List<Loja> lojas() {
         List<Loja> out = new ArrayList<>();
-        for (JsonNode m : http.get("/merchant/v1.0/merchants")) {
+        Iterable<JsonNode> lista = homologacao ? http.get("/merchant/v1.0/merchants") : appPrincipal.listarLojas();
+        for (JsonNode m : lista) {
             out.add(new Loja(m.path("id").asText(), m.path("name").asText(m.path("id").asText())));
         }
         return out;
