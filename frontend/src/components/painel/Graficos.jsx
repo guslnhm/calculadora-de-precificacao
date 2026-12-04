@@ -173,7 +173,7 @@ export function GraficoLinha({ series, rotulos, formato, altura = 200, marcas = 
   );
 }
 
-/** Barras verticais. itens: [{ rotulo, valor, dica }]. */
+/** Barras verticais. itens: [{ rotulo, valor, dica, detalhes? }] (detalhes: linhas a mais na dica, [{ rotulo, valor }]). */
 /**
  * Barras por item. Com `partes` ([{ nome, cor, valor }]) a barra é empilhada (ex.: iFood + 99),
  * com 2px de folga entre os pedaços e só o topo arredondado.
@@ -254,6 +254,7 @@ export function GraficoBarras({ itens, formato, altura = 180, corBarra = cor.ser
               ? itens[foco].partes.filter((p) => p.valor != null).map((p) => ({ rotulo: p.nome, valor: formato(p.valor), cor: p.cor }))
               : []),
             { rotulo: partes ? "Total" : "Valor", valor: formato(itens[foco].valor) },
+            ...(itens[foco].detalhes || []),
           ]}
         />
       )}
