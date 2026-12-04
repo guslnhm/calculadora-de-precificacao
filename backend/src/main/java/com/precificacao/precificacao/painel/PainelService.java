@@ -909,12 +909,31 @@ public class PainelService {
         repo.nomesLojas().forEach((k, v) -> out.put(k, new String[]{v == null ? k : v, "IFOOD"}));
         for (PainelRepository.OperacaoBi op : repo.operacoesBi()) {
             String chave = op.merchantId() != null ? op.merchantId() : "bi:" + op.idOperacao();
-            out.putIfAbsent(chave, new String[]{op.operacao() != null ? op.operacao() : op.loja(), op.plataforma()});
+            out.putIfAbsent(chave, new String[]{nomeOperacao(op.loja(), op.operacao()), op.plataforma()});
         }
         if (fonte99 != null) {
             fonte99.lojasSo99().forEach((k, v) -> out.putIfAbsent(k, new String[]{v == null ? k : v, FOOD99}));
         }
         return out;
+    }
+
+    /**
+     * Nome de uma loja que só existe no BI: a operação sozinha costuma ser só o bairro ("Anápolis", "Asa Norte"),
+     * então vai com a marca na frente, a não ser que a operação já traga a marca ("Pizzaria Na Brasa").
+     */
+    static String nomeOperacao(String loja, String operacao) {
+        if (operacao == null || operacao.isBlank()) {
+            return loja;
+        }
+        if (loja == null || loja.isBlank() || semAcento(operacao).contains(semAcento(loja))) {
+            return operacao;
+        }
+        return loja + " - " + operacao;
+    }
+
+    private static String semAcento(String s) {
+        return java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "")
+                .toLowerCase(java.util.Locale.ROOT).trim();
     }
 
     // ----------------------------------------------------------------- apoio
