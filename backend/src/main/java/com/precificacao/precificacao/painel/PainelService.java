@@ -131,6 +131,19 @@ public class PainelService {
         }
     }
 
+    /**
+     * Repasse e valor bruto do módulo Financeiro do iFood (automáticos) no lugar do lançamento manual do Portal;
+     * a conversão lançada à mão continua valendo.
+     */
+    static Manual comFinanceiro(Manual m, FonteFinanceiro.Resumo f, String chave, Periodo p) {
+        if (f == null || f.vendas() == null || f.vendas().signum() <= 0) {
+            return m;
+        }
+        return new Manual(chave, p.tipo(), p.inicio(), m == null ? null : m.conversao(), null,
+                m == null ? null : m.atualizadoEm(), "iFood Financeiro", f.vendas(), f.liquido(), f.recebidoLoja(),
+                BigDecimal.ZERO);
+    }
+
     static BigDecimal taxaRepasse(BigDecimal repasse, BigDecimal bruto, BigDecimal repassado) {
         if (repasse == null || bruto == null) {
             return null;
@@ -171,6 +184,13 @@ public class PainelService {
     private final Clock clock;
     private final ZoneId zona;
     private Fonte99 fonte99;
+    private FonteFinanceiro financeiro;
+
+    /** Módulo Financeiro do iFood: quando a loja tem lançamentos no período, repasse e bruto vêm dele. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setFinanceiro(FonteFinanceiro financeiro) {
+        this.financeiro = financeiro;
+    }
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     public void setFonte99(Fonte99 fonte99) {
@@ -599,17 +619,26 @@ public class PainelService {
             chaves.addAll(cobertura99.keySet());
         }
 
+        List<String> merchants = chaves.stream().filter(PainelService::ehMerchant).toList();
         Map<Periodo, Map<String, Metricas[]>> out = new LinkedHashMap<>();
         for (Periodo p : periodos) {
             Map<String, Metricas[]> porLoja = new LinkedHashMap<>();
             LocalDate fimEfetivo = p.fim().isAfter(ontem) ? ontem : p.fim();
+            Map<String, FonteFinanceiro.Resumo> fin = Map.of();
+            if (financeiro != null && !merchants.isEmpty() && !fimEfetivo.isBefore(p.inicio())) {
+                try {
+                    fin = financeiro.resumo(merchants, p.inicio(), fimEfetivo);
+                } catch (RuntimeException e) {
+                    fin = Map.of();   // sem o Financeiro, segue com o lançamento manual
+                }
+            }
             for (String c : chaves) {
                 List<LinhaDia> ds = diasPorLoja.getOrDefault(c, List.of()).stream()
                         .filter(d -> !d.dia().isBefore(p.inicio()) && !d.dia().isAfter(p.fim())).toList();
                 long esperado = fimEfetivo.isBefore(p.inicio()) ? 0
                         : ChronoUnit.DAYS.between(p.inicio(), fimEfetivo) + 1;
                 PeriodoBi b = bi.getOrDefault(c, Map.of()).get(p.inicio());
-                Manual m = manuais.getOrDefault(c, Map.of()).get(p.inicio());
+                Manual m = comFinanceiro(manuais.getOrDefault(c, Map.of()).get(p.inicio()), fin.get(c), c, p);
                 Metricas m99 = com99(metricas99(c, p, dias99, cobertura99, bi99),
                         manuais99.getOrDefault(c, Map.of()).get(p.inicio()));
                 Estimativa perda = null;
