@@ -219,7 +219,7 @@ public class IfoodHttp {
             }
 
             int status = resp.statusCode();
-            String corpo = texto(corpo);
+            String resposta = texto(resp.body());
             if (status == 401 && !renovouToken) {
                 renovouToken = true;
                 token(true);
@@ -227,15 +227,15 @@ public class IfoodHttp {
             }
             if (status == 429 || status >= 500) {
                 if (tentativa >= props.maxTentativas()) {
-                    throw new IfoodException(status, "limite de tentativas esgotado em " + metodo + " " + caminho, corpo);
+                    throw new IfoodException(status, "limite de tentativas esgotado em " + metodo + " " + caminho, resposta);
                 }
                 aguardar(tentativa++, resp.headers().firstValue("Retry-After").orElse(null));
                 continue;
             }
             if (status < 200 || status >= 300) {
-                throw new IfoodException(status, metodo + " " + caminho, corpo);
+                throw new IfoodException(status, metodo + " " + caminho, resposta);
             }
-            return ler(corpo);
+            return ler(resposta);
         }
     }
 
