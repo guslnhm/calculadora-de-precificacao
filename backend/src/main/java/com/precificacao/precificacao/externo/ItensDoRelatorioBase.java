@@ -53,7 +53,8 @@ public class ItensDoRelatorioBase implements ItensDoRelatorio {
                                p.valor_itens - CASE WHEN p.status_final_pedido = 'CANCELAMENTO PARCIAL'
                                                     THEN coalesce(p.valor_itens_cancelados, 0) ELSE 0 END AS itens_validos,
                                p.valor_itens, coalesce(p.taxa_entrega_cliente, 0) AS taxa,
-                               coalesce(p.incentivo_prom_loja, 0) AS desconto, p.valor_liquido
+                               coalesce(p.incentivo_prom_loja, 0) AS desconto, p.valor_liquido,
+                               p.motivo_impossibilidade_contestar
                         FROM public.pedidos p
                         WHERE p.id_loja::text = ANY (?)
                           AND p.data_hora_pedido >= ? AND p.data_hora_pedido < ?""")) {
@@ -72,14 +73,15 @@ public class ItensDoRelatorioBase implements ItensDoRelatorio {
                             if (rs.getBoolean(3)) {
                                 s.cancelados++;
                                 s.gmvCancelados = s.gmvCancelados.add(itens).add(taxa).subtract(desconto);
-                                if (liquido != null && liquido.signum() > 0) {
+                                if (ItensDoRelatorio.reembolsoParaLoja(rs.getString(9))) {
                                     s.canceladosPagos++;
                                     s.itensCanceladosPagos = s.itensCanceladosPagos.add(itens);
                                 }
                             } else {
-                                s.itens = s.itens.add(itensValidos);
+                                // valor dos itens integral, como o Portal mostra (cancelamento parcial não desconta)
+                                s.itens = s.itens.add(itens);
                                 s.taxa = s.taxa.add(taxa);
-                                s.pedidos.add(new Pedido(itensValidos.add(taxa).subtract(desconto), itensValidos, taxa, liquido));
+                                s.pedidos.add(new Pedido(itensValidos.add(taxa).subtract(desconto), itens, taxa, liquido));
                             }
                         }
                     }

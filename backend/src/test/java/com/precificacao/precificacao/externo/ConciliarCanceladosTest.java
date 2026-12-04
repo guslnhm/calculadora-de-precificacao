@@ -21,7 +21,7 @@ class ConciliarCanceladosTest {
     }
 
     @Test
-    void tiraDosItensEContaComoCanceladoPago() {
+    void tiraDosItensSemContarComoCanceladoPago() {
         // itens 18,90 sem taxa e R$ 2,83 de desconto da loja: GMV 16,07, que o Analytics deu como cancelado
         List<Pedido> pedidos = List.of(p("33.90", "6.99", "5", "22.51"), p("18.90", "0", "2.83", "13.72"),
                 p("65.80", "10.99", "10", "43.47"));
@@ -31,8 +31,18 @@ class ConciliarCanceladosTest {
 
         assertThat(r.itens()).isEqualByComparingTo("99.70");
         assertThat(r.taxaEntrega()).isEqualByComparingTo("17.98");
-        assertThat(r.canceladosPagos()).isEqualTo(1);
-        assertThat(r.itensCanceladosPagos()).isEqualByComparingTo("18.90");
+        assertThat(r.canceladosPagos()).isZero();
+    }
+
+    @Test
+    void canceladoPagoPeloMotivoDoPortal() {
+        assertThat(ItensDoRelatorio.reembolsoParaLoja(
+                "O cancelamento deste pedido foi analisado e o reembolso já foi aprovado para sua loja")).isTrue();
+        assertThat(ItensDoRelatorio.reembolsoParaLoja("O iFood proativamente reembolsou sua loja")).isTrue();
+        assertThat(ItensDoRelatorio.reembolsoParaLoja("Um ou mais itens não foram entregues e o pedido foi cancelado")).isFalse();
+        assertThat(ItensDoRelatorio.reembolsoParaLoja("Este pedido foi cancelado pela sua loja")).isFalse();
+        assertThat(ItensDoRelatorio.reembolsoParaLoja("N/A")).isFalse();
+        assertThat(ItensDoRelatorio.reembolsoParaLoja(null)).isFalse();
     }
 
     @Test
