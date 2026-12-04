@@ -882,6 +882,7 @@ public class PainelService {
         v.put("pedidos", pct(dec(a.pedidos()), dec(b.pedidos())));
         v.put("ticket", pct(a.ticket(), b.ticket()));
         v.put("cancelamentos", pct(dec(a.cancelamentos()), dec(b.cancelamentos())));
+        v.put("taxaCancelamento", pontos(a.taxaCancelamento(), b.taxaCancelamento()));
         v.put("novosClientes", pct(dec(a.novosClientes()), dec(b.novosClientes())));
         v.put("conversao", pontos(a.conversao(), b.conversao()));
         v.put("repasse", pct(a.repasse(), b.repasse()));

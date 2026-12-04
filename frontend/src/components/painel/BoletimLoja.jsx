@@ -10,6 +10,32 @@ const META_CONVERSAO = 0.15;
 const CHAVE_PORTAL_ABERTO = "boletimPortalAberto";
 
 /** Bloco que abre e fecha pela setinha do canto; a escolha fica guardada neste navegador. */
+const DIAS_SEMANA = [
+  ["Seg", "Segunda"], ["Ter", "Terça"], ["Qua", "Quarta"], ["Qui", "Quinta"],
+  ["Sex", "Sexta"], ["Sáb", "Sábado"], ["Dom", "Domingo"],
+];
+
+/** Agrupa os dias do período por dia da semana (seg → dom), com a média de faturamento de cada um. */
+function porDiaDaSemana(dias) {
+  const grupos = DIAS_SEMANA.map(([nome, nomeCompleto]) => ({ nome, nomeCompleto, dias: [] }));
+  for (const d of dias || []) {
+    const [a, m, dd] = String(d.dia).slice(0, 10).split("-").map(Number);
+    const js = new Date(a, m - 1, dd).getDay(); // 0 = domingo
+    grupos[(js + 6) % 7].dias.push(d);
+  }
+  const media = (lista, campo) => {
+    const vals = lista.map((d) => d[campo]).filter((v) => v != null);
+    return vals.length ? vals.reduce((s, v) => s + Number(v), 0) / lista.length : null;
+  };
+  return grupos.filter((g) => g.dias.length).map((g) => ({
+    ...g,
+    media: media(g.dias, "faturamento") || 0,
+    mediaIfood: media(g.dias, "faturamentoIfood"),
+    media99: media(g.dias, "faturamento99"),
+    pedidos: g.dias.reduce((s, d) => s + (Number(d.pedidos) || 0), 0),
+  }));
+}
+
 function BlocoRecolhivel({ titulo, subtitulo, chave, children }) {
   const [aberto, setAberto] = useState(() => {
     try { return localStorage.getItem(chave) === "1"; } catch { return false; }
@@ -286,7 +312,10 @@ export default function BoletimLoja({ dados, onAtualizar, somenteLeitura = false
           nota={juntar(a.conversao == null ? (somenteLeitura || so99 ? "ainda não lançada" : "lance abaixo") : conversaoBoa ? "✓ boa (meta 15%)" : "✕ abaixo da meta de 15%", nota99(n99?.conversao != null))}
           destaque={a.conversao == null ? undefined : conversaoBoa ? "#9FD3B5" : "#F2B79B"}
         />
-        <Cartao titulo="Cancelamentos" valor={inteiro(a.cancelamentos)} delta={variacao(v.cancelamentos, { inverso: true })} nota={percentual(a.taxaCancelamento)} />
+        <Cartao titulo="Cancelamentos" valor={inteiro(a.cancelamentos)} delta={variacao(v.cancelamentos, { inverso: true })} nota="pedidos cancelados" />
+        <Cartao titulo="% de cancelamento" valor={percentual(a.taxaCancelamento)}
+                delta={variacao(v.taxaCancelamento, { pontos: true, inverso: true })}
+                nota={a.taxaCancelamento == null ? undefined : "cancelados ÷ total de pedidos"} />
         <Cartao titulo="Novos clientes" valor={inteiro(a.novosClientes)} delta={variacao(v.novosClientes)} nota={nota99(n99?.novosClientes != null)} />
         <Cartao titulo="Repasse" valor={reaisCurto(a.repasse)} delta={variacao(v.repasse)}
                 nota={a.repasse == null ? (so99 ? undefined : duas && filtro === "TODAS" ? "falta o repasse do iFood" : somenteLeitura ? "ainda não lançado" : "lance abaixo") : "líquido + recebido via loja"} />
@@ -345,11 +374,16 @@ export default function BoletimLoja({ dados, onAtualizar, somenteLeitura = false
       </div>
 
       {dados.dias?.length > 0 && (
-        <Bloco titulo="Faturamento por dia" subtitulo={rotuloPeriodo(dados.periodo)}>
+        <Bloco titulo="Faturamento por dia da semana"
+               subtitulo={`${rotuloPeriodo(dados.periodo)} · média dos dias; passe o mouse para ver cada data`}>
           <GraficoBarras formato={(n, eixo) => (eixo ? reaisCurto(n) : reais(n))}
                          partes={mostrarSplit ? [{ nome: "iFood", cor: cor.ifood }, { nome: "99", cor: cor.n99 }] : undefined}
-                         itens={dados.dias.map((d) => ({ rotulo: dataCurta(d.dia), valor: d.faturamento, dica: `${dataCurta(d.dia)} · ${d.pedidos} pedidos`,
-                           partes: [{ nome: "iFood", cor: cor.ifood, valor: d.faturamentoIfood }, { nome: "99", cor: cor.n99, valor: d.faturamento99 }] }))} />
+                         itens={porDiaDaSemana(dados.dias).map((g) => ({
+                           rotulo: g.nome, valor: g.media,
+                           dica: `${g.nomeCompleto} · ${g.dias.length === 1 ? "1 dia" : `média de ${g.dias.length} dias`} · ${inteiro(g.pedidos)} pedidos`,
+                           partes: [{ nome: "iFood", cor: cor.ifood, valor: g.mediaIfood }, { nome: "99", cor: cor.n99, valor: g.media99 }],
+                           detalhes: g.dias.map((d) => ({ rotulo: dataCurta(d.dia), valor: reais(d.faturamento) })),
+                         }))} />
         </Bloco>
       )}
 
