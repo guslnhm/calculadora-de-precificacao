@@ -22,14 +22,37 @@ public class FinanceiroScheduler {
     private static final Logger log = LoggerFactory.getLogger(FinanceiroScheduler.class);
     private static final ZoneId FUSO = ZoneId.of("America/Sao_Paulo");
 
+    /** Meses de lançamentos guardados: 13, para sempre ter o mesmo mês do ano anterior. */
+    static final int MESES_GUARDADOS = 13;
+
     private final FinanceiroIfoodService service;
     private final FinanceiroIfoodClient cli;
+    private final FinanceiroIfoodRepository repo;
     private final Clock clock;
 
-    public FinanceiroScheduler(FinanceiroIfoodService service, FinanceiroIfoodClient cli, Clock clock) {
+    public FinanceiroScheduler(FinanceiroIfoodService service, FinanceiroIfoodClient cli,
+                               FinanceiroIfoodRepository repo, Clock clock) {
         this.service = service;
         this.cli = cli;
+        this.repo = repo;
         this.clock = clock;
+    }
+
+    /** Primeiro dia do mês mais antigo que fica guardado. */
+    static LocalDate limiteRetencao(LocalDate hoje) {
+        return hoje.withDayOfMonth(1).minusMonths(MESES_GUARDADOS);
+    }
+
+    /** Todo domingo 04:30: apaga lançamentos com mais de 13 meses. */
+    @Scheduled(cron = "0 30 4 * * SUN", zone = "America/Sao_Paulo")
+    public void limpeza() {
+        LocalDate limite = limiteRetencao(LocalDate.now(clock.withZone(FUSO)));
+        try {
+            int n = repo.limparAntesDe(limite);
+            log.info("[financeiro] limpeza: {} linha(s) de antes de {}", n, limite);
+        } catch (RuntimeException e) {
+            log.warn("[financeiro] limpeza falhou: {}", e.getMessage());
+        }
     }
 
     /** Janela da busca do dia: 15 dias, ou 45 na segunda. */

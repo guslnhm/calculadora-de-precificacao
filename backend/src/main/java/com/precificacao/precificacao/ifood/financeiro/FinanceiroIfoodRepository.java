@@ -207,4 +207,12 @@ public class FinanceiroIfoodRepository {
                         + "AND arquivo_gz IS NOT NULL", (rs, i) -> rs.getBytes(1), merchantId, competencia)
                 .stream().findFirst();
     }
+
+    /** Apaga lançamentos e vendas de antes de {@code limite} (guarda o histórico recente; o disco é limitado). */
+    public int limparAntesDe(java.time.LocalDate limite) {
+        int n = jdbc.update("DELETE FROM ifood_fin_evento WHERE coalesce(periodo_inicio, ref_data::date) < ?",
+                java.sql.Date.valueOf(limite));
+        n += jdbc.update("DELETE FROM ifood_fin_venda WHERE criado_em < ?", java.sql.Timestamp.valueOf(limite.atStartOfDay()));
+        return n;
+    }
 }
