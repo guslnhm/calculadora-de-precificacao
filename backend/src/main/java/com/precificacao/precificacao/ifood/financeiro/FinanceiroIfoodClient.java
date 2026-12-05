@@ -33,6 +33,13 @@ public class FinanceiroIfoodClient {
     private final boolean homologacao;
     private final String clientId;
     private final IfoodMerchantClient appPrincipal;
+    private org.springframework.jdbc.core.JdbcTemplate jdbc;
+
+    /** Lojas ativas do painel (tabela ifood_merchant), para incluir as que o app principal não enxerga. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setJdbc(org.springframework.jdbc.core.JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
 
     public FinanceiroIfoodClient(IfoodProperties base, ObjectMapper mapper, IfoodMerchantClient appPrincipal,
                                  @Value("${IFOOD_FIN_CLIENT_ID:}") String clientId,
@@ -80,8 +87,24 @@ public class FinanceiroIfoodClient {
     public List<Loja> lojas() {
         List<Loja> out = new ArrayList<>();
         Iterable<JsonNode> lista = homologacao ? http.get("/merchant/v1.0/merchants") : appPrincipal.listarLojas();
+        java.util.Set<String> vistos = new java.util.HashSet<>();
         for (JsonNode m : lista) {
-            out.add(new Loja(m.path("id").asText(), m.path("name").asText(m.path("id").asText())));
+            if (vistos.add(m.path("id").asText())) {
+                out.add(new Loja(m.path("id").asText(), m.path("name").asText(m.path("id").asText())));
+            }
+        }
+        if (!homologacao && jdbc != null) {
+            // lojas do painel que vêm de outro app (ex.: as Momma) e também autorizaram o Financeiro
+            try {
+                jdbc.query("SELECT merchant_id, nome FROM ifood_merchant WHERE ativo ORDER BY nome", rs -> {
+                    String id = rs.getString(1);
+                    if (id != null && vistos.add(id)) {
+                        out.add(new Loja(id, rs.getString(2) == null ? id : rs.getString(2)));
+                    }
+                });
+            } catch (RuntimeException e) {
+                // sem a tabela, segue só com o app principal
+            }
         }
         return out;
     }
