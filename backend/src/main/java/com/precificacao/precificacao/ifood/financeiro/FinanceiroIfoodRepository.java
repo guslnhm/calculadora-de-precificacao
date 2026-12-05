@@ -54,12 +54,12 @@ public class FinanceiroIfoodRepository {
             jdbc.update("""
                     INSERT INTO ifood_fin_evento (merchant_id, chave, nome, descricao, gatilho, competencia, periodo_inicio,
                         periodo_fim, ref_tipo, ref_id, ref_data, impacto, valor, base_calculo, repasse_previsto, pagamento,
-                        responsavel, json, atualizado_em)
-                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, now())
+                        responsavel, atualizado_em)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, now())
                     ON CONFLICT (merchant_id, chave) DO UPDATE SET atualizado_em = now()""",
                     merchantId, e.chave(), e.nome(), e.descricao(), e.gatilho(), e.competencia(), d(e.periodoInicio()),
                     d(e.periodoFim()), e.refTipo(), e.refId(), e.refData(), e.impacto(), e.valor(), e.baseCalculo(),
-                    d(e.repassePrevisto()), e.pagamento(), e.responsavel(), e.json());
+                    d(e.repassePrevisto()), e.pagamento(), e.responsavel());
         }
     }
 
