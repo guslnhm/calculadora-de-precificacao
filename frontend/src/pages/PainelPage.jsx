@@ -9,6 +9,7 @@ import ConsultaBase from "../components/painel/ConsultaBase";
 import Food99 from "../components/painel/Food99";
 import FinanceiroIfood from "../components/painel/FinanceiroIfood";
 import Clientes from "../components/painel/Clientes";
+import { AbaSuper } from "../components/painel/SeloSuper";
 import SeletorLojas from "../components/painel/SeletorLojas";
 import { baseApi, clientesApi } from "../services/api";
 import { cor, moverPeriodo, PLATAFORMAS, rotuloPeriodo } from "../components/painel/fmt";
@@ -22,6 +23,7 @@ const ABAS = [
   { id: "sql", rotulo: "Consultas SQL", precisaBase: true },
   { id: "99food", rotulo: "99Food" },
   { id: "financeiro", rotulo: "Financeiro iFood" },
+  { id: "super", rotulo: "Selo Super" },
   { id: "clientes", rotulo: "Clientes e lojas" },
 ];
 
@@ -151,7 +153,7 @@ export default function PainelPage({ mentorado = false }) {
             {mentorado ? "Resultados da sua operação · atualizado todo dia com os números de ontem" : "Resultados das lojas · iFood (Analytics, D-1) + 99Food (API) + histórico do BI"}
           </div>
         </div>
-        {aba !== "coleta" && aba !== "sql" && aba !== "99food" && aba !== "clientes" && (
+        {aba !== "coleta" && aba !== "sql" && aba !== "99food" && aba !== "clientes" && aba !== "super" && (
           <div style={mobile ? filtrosMobile : { marginLeft: "auto", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
             {aba !== "lancamentos" && (
               <div style={{ display: "flex", border: `1px solid ${cor.bordaCampo}`, borderRadius: 8, overflow: "hidden", flex: mobile ? "1 1 auto" : undefined }} title="Plataforma">
@@ -215,6 +217,7 @@ export default function PainelPage({ mentorado = false }) {
       {aba === "sql" && !mentorado && baseConfigurada && <ConsultaBase />}
       {aba === "99food" && !mentorado && <Food99 />}
       {aba === "financeiro" && !mentorado && <FinanceiroIfood mobile={mobile} />}
+      {aba === "super" && !mentorado && <AbaSuper onAbrirLoja={(chave) => abrirLoja({ chave })} mobile={mobile} />}
       {aba === "clientes" && !mentorado && <Clientes clientes={clientes} lojas={opcoesLoja} onMudou={() => { carregarClientes(); carregarCarteira(); }} />}
     </div>
   );

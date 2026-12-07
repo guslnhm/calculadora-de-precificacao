@@ -5,6 +5,7 @@ import { Cartao, Selo } from "./Carteira";
 import { COR_MARCA, botao, caixa, campo, cor, corPlataforma, dataCurta, inteiro, minutos, nomePlataforma, percentual, reais, reaisCurto,
   rotuloPeriodo, seloPlataforma, variacao } from "./fmt";
 import { GraficoBarras, GraficoLinha, MapaCalor } from "./Graficos";
+import { SuperLoja } from "./SeloSuper";
 
 const META_CONVERSAO = 0.15;
 const CHAVE_PORTAL_ABERTO = "boletimPortalAberto";
@@ -443,6 +444,8 @@ export default function BoletimLoja({ dados, onAtualizar, somenteLeitura = false
                 nota={so99 ? notaIfood : juntar(a.minutosFechada ? `${minutos(a.minutosFechada)} fechada` : "sem fechamentos", notaIfood)}
                 destaque={Number(a.perdaEstimada) > 0 ? "#F2B79B" : undefined} />
       </div>
+
+      {!so99 && !grupo && plats.includes("IFOOD") && <SuperLoja key={`super-${dados.chave}`} chave={dados.chave} />}
 
       {!so99 && dados.periodo?.inicio && dados.periodo?.fim && (filtro === "TODAS" || filtro === "IFOOD") && (
         <BlocoRecolhivel titulo="Custos fixos × variáveis (iFood)" chave="boletimCustosAberto"

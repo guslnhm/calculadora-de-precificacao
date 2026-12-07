@@ -85,7 +85,7 @@ const styles = {
     color: "#1F2A37",
     borderRadius: 14,
     boxShadow: "0 8px 28px rgba(0,0,0,0.18)",
-    fontFamily: "Lexend, Arial, sans-serif",
+    fontFamily: "inherit",
     fontSize: 13,
     lineHeight: 1.4,
     zIndex: 1000,
