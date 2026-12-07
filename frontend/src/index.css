@@ -75,16 +75,14 @@ html, body, #root {
 
 body {
   overflow-x: hidden;
-  font-family: Lexend, "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
   color: var(--rz-texto);
   -webkit-font-smoothing: antialiased;
 }
 
-/* títulos na fonte larga (no lugar da Agressive do brandbook) */
 h1, h2 {
-  font-family: "Lexend Exa", Lexend, "Segoe UI", system-ui, sans-serif;
   font-weight: 500;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
 }
 
 input:focus-visible,

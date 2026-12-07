@@ -49,7 +49,7 @@ export default function App() {
 
 const styles = {
   container: {
-    fontFamily: "Arial, sans-serif",
+    fontFamily: "inherit",
     minHeight: "100vh",
     backgroundColor: "var(--rz-fundo)",
   },
