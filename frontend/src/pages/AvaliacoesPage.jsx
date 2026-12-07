@@ -198,6 +198,8 @@ function Avaliacao({ merchantId, a, onAtualizar }) {
 export default function AvaliacoesPage() {
   const mobile = useMobile();
   const hoje = new Date();
+  // a API só filtra até 90 dias para trás (avaliações valem 3 meses)
+  const limite = isoDia(new Date(hoje.getTime() - 89 * 86400000));
   const [situacao, setSituacao] = useState(null);
   const [lojas, setLojas] = useState([]);
   const [loja, setLoja] = useState("");
@@ -267,7 +269,7 @@ export default function AvaliacoesPage() {
           {lojas.map((l) => <option key={l.merchantId} value={l.merchantId}>{l.nome}</option>)}
         </select>
         <label style={{ fontSize: 12, color: cor.textoSuave, display: "flex", gap: 6, alignItems: "center" }}>
-          de <input type="date" value={de} max={ate} onChange={(e) => { setDe(e.target.value); setPagina(1); }} style={campo} />
+          de <input type="date" value={de} min={limite} max={ate} onChange={(e) => { setDe(e.target.value < limite ? limite : e.target.value); setPagina(1); }} style={campo} />
         </label>
         <label style={{ fontSize: 12, color: cor.textoSuave, display: "flex", gap: 6, alignItems: "center" }}>
           até <input type="date" value={ate} min={de} onChange={(e) => { setAte(e.target.value); setPagina(1); }} style={campo} />
@@ -277,6 +279,9 @@ export default function AvaliacoesPage() {
         </select>
       </div>
 
+      {lista && !resumo && (
+        <div style={{ fontSize: 13, color: cor.textoSuave }}>Esta loja ainda não tem nota no iFood (nenhuma avaliação válida).</div>
+      )}
       {resumo && (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(170px, 100%), 1fr))", gap: 10 }}>
           <Resumo titulo="Nota da loja" valor={resumo.score != null ? Number(resumo.score).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—"}
