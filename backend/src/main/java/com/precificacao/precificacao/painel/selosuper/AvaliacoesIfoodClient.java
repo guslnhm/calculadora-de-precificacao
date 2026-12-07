@@ -28,8 +28,9 @@ public class AvaliacoesIfoodClient {
     }
 
     static final List<String> CAMPOS_NOTA = List.of("score", "averageScore", "average", "rating", "averageRating", "nota");
-    static final List<String> CAMPOS_TOTAL = List.of("totalReviewsCount", "validReviewsCount", "reviewsCount", "total",
-            "totalCount", "totalElements", "count");
+    /** validReviewsCount = avaliações válidas dos últimos 3 meses (as que contam para a nota); totalReviewsCount é a vida toda. */
+    static final List<String> CAMPOS_TOTAL = List.of("validReviewsCount", "reviewsCount", "total", "totalCount",
+            "totalElements", "count", "totalReviewsCount");
     private static final int TAMANHO_PAGINA = 50;
     private static final int MAX_PAGINAS = 60;
 
@@ -80,7 +81,7 @@ public class AvaliacoesIfoodClient {
             q.put("pageSize", TAMANHO_PAGINA);
             q.put("addCount", true);
             q.put("dateFrom", de);
-            JsonNode r = http.get("/review/v1.0/merchants/" + merchantId + "/reviews", q);
+            JsonNode r = http.get("/review/v2.0/merchants/" + merchantId + "/reviews", q);
             if (total == null) {
                 BigDecimal t = numero(r, List.of("total", "totalCount", "totalElements", "count"));
                 total = t == null ? null : t.intValue();
@@ -98,7 +99,7 @@ public class AvaliacoesIfoodClient {
             }
         }
         BigDecimal nota = n == 0 ? null : soma.divide(BigDecimal.valueOf(n), 2, RoundingMode.HALF_UP);
-        return new Resumo(nota, total != null ? total : n, "listagem v1.0");
+        return new Resumo(nota, total != null ? total : n, "listagem v2.0");
     }
 
     static JsonNode itens(JsonNode r) {
