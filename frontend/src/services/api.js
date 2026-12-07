@@ -560,6 +560,17 @@ export async function baixarPlanilhaCustos(lojaId, nomeArquivo) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+export const avaliacoesApi = {
+  situacao: () => requisicao("GET", "/ifood/avaliacoes/situacao"),
+  lojas: () => requisicao("GET", "/ifood/avaliacoes/lojas"),
+  resumo: (merchantId) => requisicao("GET", `/ifood/avaliacoes/${merchantId}/resumo`),
+  listar: (merchantId, { pagina, tamanho, de, ate } = {}) =>
+    requisicao("GET", `/ifood/avaliacoes/${merchantId}${query({ pagina, tamanho, de, ate })}`),
+  detalhe: (merchantId, reviewId) => requisicao("GET", `/ifood/avaliacoes/${merchantId}/${reviewId}`),
+  responder: (merchantId, reviewId, texto) =>
+    requisicao("POST", `/ifood/avaliacoes/${merchantId}/${reviewId}/resposta`, { texto }),
+};
+
 export const superApi = {
   loja: (chave) => requisicao("GET", `/painel/super${query({ chave })}`),
   carteira: () => requisicao("GET", "/painel/super/carteira"),

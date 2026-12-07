@@ -238,7 +238,7 @@ public class SeloSuperService {
         }
         return switch (av.status()) {
             case "OK" -> null;
-            case "SEM_ACESSO" -> "o app ainda não tem acesso às avaliações desta loja (módulo Review)";
+            case "SEM_ACESSO" -> "a loja ainda não autorizou o app de avaliações (módulo Review)";
             default -> "falha ao ler as avaliações: " + (av.detalhe() == null ? av.status() : av.detalhe());
         };
     }

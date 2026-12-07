@@ -65,6 +65,6 @@ public class SeloSuperController {
     @PostMapping("/avaliacoes/coletar")
     public Map<String, Object> coletarAvaliacoes(HttpServletRequest http) {
         IfoodFinanceiroController.exigirEquipe(http);
-        return Map.of("iniciada", avaliacoes.disparar(), "rodando", true);
+        return Map.of("iniciada", avaliacoes.disparar(), "configurado", avaliacoes.configurado());
     }
 }
