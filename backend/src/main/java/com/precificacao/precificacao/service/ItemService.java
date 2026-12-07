@@ -490,4 +490,102 @@ public class ItemService {
             throw new RuntimeException("Erro ao gerar a planilha", e);
         }
     }
+
+    /**
+     * Planilha de exportação da loja: cada item com o CMV e, quando já precificado e salvo, o preço de venda em cada
+     * plataforma, o % de CMV sobre o preço e a lucratividade configurada. Colunas da 99Food só quando houver preço salvo.
+     */
+    public byte[] exportarItens(Long lojaId) {
+        Loja loja = lojaRepository.findById(lojaId).orElseThrow(() -> new RuntimeException("Loja não encontrada"));
+        List<ItemResponseDTO> itens = new java.util.ArrayList<>(listarPorLoja(lojaId));
+        itens.sort((a, b) -> a.getNomeItem().compareToIgnoreCase(b.getNomeItem()));
+        boolean tem99 = itens.stream().anyMatch(i -> i.getPrecoVendaAtual99Food() != null);
+        try (XSSFWorkbook wb = new XSSFWorkbook(); java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
+            Sheet sheet = wb.createSheet("Itens");
+            CellStyle titulo = wb.createCellStyle();
+            Font negrito = wb.createFont();
+            negrito.setBold(true);
+            titulo.setFont(negrito);
+            titulo.setFillForegroundColor(IndexedColors.GREY_25_PERCENT.getIndex());
+            titulo.setFillPattern(FillPatternType.SOLID_FOREGROUND);
+            titulo.setWrapText(true);
+            CellStyle dinheiro = wb.createCellStyle();
+            dinheiro.setDataFormat(wb.createDataFormat().getFormat("\"R$\" #,##0.00"));
+            CellStyle pct = wb.createCellStyle();
+            pct.setDataFormat(wb.createDataFormat().getFormat("0.0%"));
+            CellStyle data = wb.createCellStyle();
+            data.setDataFormat(wb.createDataFormat().getFormat("dd/mm/yyyy hh:mm"));
+            CellStyle negritoTexto = wb.createCellStyle();
+            negritoTexto.setFont(negrito);
+
+            Row topo = sheet.createRow(0);
+            Cell t = topo.createCell(0);
+            t.setCellValue(loja.getNome() + " · itens exportados em "
+                    + java.time.LocalDateTime.now(java.time.ZoneId.of("America/Sao_Paulo"))
+                    .format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")));
+            t.setCellStyle(negritoTexto);
+
+            List<String> nomes = new java.util.ArrayList<>(List.of("Item", "CMV (R$)", "Rendimento",
+                    "Preço iFood (R$)", "CMV % iFood", "Lucratividade iFood"));
+            if (tem99) {
+                nomes.addAll(List.of("Preço 99Food (R$)", "CMV % 99Food", "Lucratividade 99Food"));
+            }
+            nomes.addAll(List.of("Precificado em", "Observação"));
+            Row cab = sheet.createRow(2);
+            for (int c = 0; c < nomes.size(); c++) {
+                Cell cell = cab.createCell(c);
+                cell.setCellValue(nomes.get(c));
+                cell.setCellStyle(titulo);
+            }
+            int r = 3;
+            for (ItemResponseDTO i : itens) {
+                Row row = sheet.createRow(r++);
+                int c = 0;
+                row.createCell(c++).setCellValue(i.getNomeItem());
+                numero(row, c++, i.getCmv(), dinheiro, false);
+                numero(row, c++, i.getRendimento(), null, false);
+                numero(row, c++, i.getPrecoVendaAtualIfood(), dinheiro, false);
+                numero(row, c++, i.getCmvPercentualIfood(), pct, true);
+                numero(row, c++, i.getPrecoVendaAtualIfood() == null ? null : i.getLucratividadeIfood(), pct, true);
+                if (tem99) {
+                    numero(row, c++, i.getPrecoVendaAtual99Food(), dinheiro, false);
+                    numero(row, c++, i.getCmvPercentual99Food(), pct, true);
+                    numero(row, c++, i.getPrecoVendaAtual99Food() == null ? null : i.getLucratividade99Food(), pct, true);
+                }
+                Cell d = row.createCell(c++);
+                if (i.getDataPrecificacao() != null) {
+                    d.setCellValue(i.getDataPrecificacao());
+                    d.setCellStyle(data);
+                }
+                if (i.getObservacao() != null) {
+                    row.createCell(c).setCellValue(i.getObservacao());
+                }
+            }
+            sheet.setColumnWidth(0, 48 * 256);
+            for (int c = 1; c < nomes.size() - 1; c++) {
+                sheet.setColumnWidth(c, 16 * 256);
+            }
+            sheet.setColumnWidth(nomes.size() - 1, 40 * 256);
+            sheet.createFreezePane(1, 3);
+            if (!itens.isEmpty()) {
+                sheet.setAutoFilter(new org.apache.poi.ss.util.CellRangeAddress(2, 2 + itens.size(), 0, nomes.size() - 1));
+            }
+            wb.write(out);
+            return out.toByteArray();
+        } catch (java.io.IOException e) {
+            throw new RuntimeException("Erro ao gerar a planilha", e);
+        }
+    }
+
+    /** Número na célula; percentuais vêm em pontos (24,5 = 24,5%) e viram fração para o formato de % do Excel. */
+    private static void numero(Row row, int col, BigDecimal v, CellStyle estilo, boolean percentual) {
+        Cell cell = row.createCell(col);
+        if (v == null) {
+            return;
+        }
+        cell.setCellValue(percentual ? v.doubleValue() / 100 : v.doubleValue());
+        if (estilo != null) {
+            cell.setCellStyle(estilo);
+        }
+    }
 }

@@ -5,6 +5,7 @@ import {
   editarItem,
   desativarItem,
   importarItensPlanilha,
+  exportarItensPlanilha,
   listarItens,
   listarLojas,
 } from "../services/api";
@@ -42,6 +43,23 @@ export default function ItensPage() {
   const [carregandoImportacao, setCarregandoImportacao] = useState(false);
   const [itemEditandoId, setItemEditandoId] = useState(null);
   const [lojaIfoodId, setLojaIfoodId] = useState("");
+  const [exportando, setExportando] = useState(false);
+
+  async function exportar() {
+    if (!filtroLojaId) return;
+    setExportando(true);
+    setErro("");
+    try {
+      const loja = lojas.find((l) => String(l.id) === String(filtroLojaId));
+      const slug = (loja?.nome || `loja-${filtroLojaId}`).normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-|-$/g, "").toLowerCase();
+      await exportarItensPlanilha(filtroLojaId, `itens-${slug}.xlsx`);
+    } catch (e) {
+      setErro(e.message || "Não foi possível exportar a planilha.");
+    } finally {
+      setExportando(false);
+    }
+  }
 
   async function carregarLojas() {
     try {
@@ -431,6 +449,15 @@ async function handleDesativarItem(item) {
             </option>
           ))}
         </select>
+        <button
+          type="button"
+          onClick={exportar}
+          disabled={!filtroLojaId || exportando}
+          title={filtroLojaId ? "Baixar .xlsx com os itens, CMV e preços desta loja" : "Escolha uma loja para exportar"}
+          style={{ ...styles.secondaryButton, opacity: !filtroLojaId || exportando ? 0.6 : 1 }}
+        >
+          {exportando ? "Gerando planilha..." : "Exportar planilha (.xlsx)"}
+        </button>
       </div>
     </div>
 
