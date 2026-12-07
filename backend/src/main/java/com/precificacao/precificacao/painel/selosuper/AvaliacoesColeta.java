@@ -34,20 +34,24 @@ public class AvaliacoesColeta {
         this.ifood = ifood;
     }
 
+    public boolean configurado() {
+        return cliente.configurado();
+    }
+
     public boolean rodando() {
         return rodando.get();
     }
 
     @Scheduled(cron = "0 10 8 * * *", zone = "America/Sao_Paulo")
     public void diaria() {
-        if (ifood.configurado()) {
+        if (ifood.configurado() && cliente.configurado()) {
             coletar();
         }
     }
 
     /** Dispara em segundo plano. false se já estiver rodando. */
     public boolean disparar() {
-        if (rodando.get()) {
+        if (rodando.get() || !cliente.configurado()) {
             return false;
         }
         Thread t = new Thread(this::coletar, "avaliacoes-super");

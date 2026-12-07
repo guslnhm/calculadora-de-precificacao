@@ -2,7 +2,7 @@ package com.precificacao.precificacao.painel.selosuper;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.precificacao.precificacao.ifood.IfoodException;
-import com.precificacao.precificacao.ifood.IfoodHttp;
+import com.precificacao.precificacao.avaliacoes.AvaliacoesApp;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -16,7 +16,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Nota e quantidade de avaliações de uma loja pela API de avaliações do iFood (módulo Review), com o app principal.
+ * Nota e quantidade de avaliações de uma loja pela API de avaliações do iFood (módulo Review), com o app de
+ * avaliações (AvaliacoesApp).
  *
  * Tenta o sumário da loja (v2 e v1). Se o sumário não existir para a conta, soma a listagem dos últimos 90 dias
  * (as avaliações valem 3 meses). 403 = o app não tem o módulo de avaliações ou a loja não autorizou.
@@ -34,17 +35,21 @@ public class AvaliacoesIfoodClient {
     private static final int TAMANHO_PAGINA = 50;
     private static final int MAX_PAGINAS = 60;
 
-    private final IfoodHttp http;
+    private final AvaliacoesApp app;
 
-    public AvaliacoesIfoodClient(IfoodHttp http) {
-        this.http = http;
+    public AvaliacoesIfoodClient(AvaliacoesApp app) {
+        this.app = app;
+    }
+
+    public boolean configurado() {
+        return app.configurado();
     }
 
     public Resumo resumo(String merchantId) {
         IfoodException ultimo = null;
         for (String versao : List.of("v2.0", "v1.0")) {
             try {
-                JsonNode r = http.get("/review/" + versao + "/merchants/" + merchantId + "/summary");
+                JsonNode r = app.http().get("/review/" + versao + "/merchants/" + merchantId + "/summary");
                 Resumo s = lerSumario(r, "summary " + versao);
                 if (s.nota() != null) {
                     return s;
@@ -81,7 +86,7 @@ public class AvaliacoesIfoodClient {
             q.put("pageSize", TAMANHO_PAGINA);
             q.put("addCount", true);
             q.put("dateFrom", de);
-            JsonNode r = http.get("/review/v2.0/merchants/" + merchantId + "/reviews", q);
+            JsonNode r = app.http().get("/review/v2.0/merchants/" + merchantId + "/reviews", q);
             if (total == null) {
                 BigDecimal t = numero(r, List.of("total", "totalCount", "totalElements", "count"));
                 total = t == null ? null : t.intValue();

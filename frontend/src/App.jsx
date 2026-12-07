@@ -105,6 +105,7 @@ import ReajustePage from "./pages/ReajustePage";
 import LojaIfoodPage from "./pages/LojaIfoodPage";
 import PainelPage from "./pages/PainelPage";
 import AcessosPage from "./pages/AcessosPage";
+import AvaliacoesPage from "./pages/AvaliacoesPage";
 import ConvitePage from "./pages/ConvitePage";
 import NovaSenhaPage from "./pages/NovaSenhaPage";
 import TrocarSenha from "./components/acesso/TrocarSenha";
@@ -227,6 +228,7 @@ const LINKS = [
   { to: "/monitor", rotulo: "Monitor iFood", curto: "Monitor", icone: "monitor", principal: true, grupo: "iFood" },
   { to: "/cardapio", rotulo: "Cardápio iFood", grupo: "iFood" },
   { to: "/reajuste", rotulo: "Reajuste iFood", grupo: "iFood" },
+  { to: "/avaliacoes", rotulo: "Avaliações iFood", grupo: "iFood" },
   { to: "/acessos", rotulo: "Acessos" },
 ]
 
@@ -251,6 +253,7 @@ function rotas(mentorado) {
       <Route path="/loja-ifood" element={<LojaIfoodPage />} />
       <Route path="/cardapio" element={<CardapioPage />} />
       <Route path="/reajuste" element={<ReajustePage />} />
+      <Route path="/avaliacoes" element={<AvaliacoesPage />} />
       <Route path="/acessos" element={<AcessosPage />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

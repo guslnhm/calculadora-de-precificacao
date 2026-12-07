@@ -205,7 +205,8 @@ export function AbaSuper({ onAbrirLoja, mobile }) {
     setAviso("");
     try {
       const r = await superApi.coletarAvaliacoes();
-      setAviso(r.iniciada ? "Lendo as avaliações de todas as lojas. Leva alguns minutos; depois é só recarregar a aba." : "A leitura já está rodando.");
+      setAviso(!r.configurado ? "O app de avaliações ainda não está configurado no servidor."
+        : r.iniciada ? "Lendo as avaliações de todas as lojas. Leva alguns minutos; depois é só recarregar a aba." : "A leitura já está rodando.");
     } catch (e) {
       setErro(e.message || "Não foi possível iniciar a leitura.");
     }
@@ -232,8 +233,8 @@ export function AbaSuper({ onAbrirLoja, mobile }) {
 
       {semAcesso > 0 && (
         <div style={{ fontSize: 13, background: cor.campo, borderRadius: 8, padding: "8px 12px" }}>
-          Avaliações: {av.OK || 0} lojas lidas, {semAcesso} sem acesso. Sem acesso quer dizer que o app ainda não tem o módulo de
-          avaliações (Review) no Developer Portal, ou que a loja não autorizou.
+          Avaliações: {av.OK || 0} lojas lidas, {semAcesso} sem acesso. Sem acesso quer dizer que a loja ainda não autorizou o
+          app de avaliações (RIZQ Avaliações) no iFood, ou que o app ainda está em homologação.
         </div>
       )}
 
