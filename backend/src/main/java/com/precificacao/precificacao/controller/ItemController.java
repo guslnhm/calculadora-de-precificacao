@@ -65,6 +65,18 @@ public class ItemController {
                 .body(xlsx);
     }
 
+    /** Planilha .xlsx com os itens da loja, o CMV e os preços já salvos. */
+    @GetMapping("/exportar")
+    public org.springframework.http.ResponseEntity<byte[]> exportar(@RequestParam Long lojaId) {
+        byte[] xlsx = itemService.exportarItens(lojaId);
+        return org.springframework.http.ResponseEntity.ok()
+                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"itens-loja-" + lojaId + ".xlsx\"")
+                .contentType(org.springframework.http.MediaType.parseMediaType(
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .body(xlsx);
+    }
+
     @PutMapping("/{id}")
     public ItemResponseDTO atualizar(
             @PathVariable Long id,

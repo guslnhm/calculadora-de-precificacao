@@ -536,6 +536,30 @@ export const reajusteApi = {
   salvarPrecos: (lojaId, lista) => requisicao("PUT", `/reajuste/${lojaId}/precos`, lista),
 };
 
+/** Baixa a planilha .xlsx com os itens da loja, o CMV e os preços já salvos. */
+export async function exportarItensPlanilha(lojaId, nomeArquivo) {
+  const response = await fetch(`${API_BASE_URL}/itens/exportar?lojaId=${lojaId}`, { headers: getHeaders() });
+  if (!response.ok) {
+    let msg = `Erro ${response.status} ao gerar a planilha`;
+    try {
+      const body = await response.json();
+      msg = body.mensagem || msg;
+    } catch {
+      /* corpo não é JSON */
+    }
+    throw new Error(msg);
+  }
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = nomeArquivo || `itens-loja-${lojaId}.xlsx`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 /** Baixa a planilha .xlsx com os itens da loja para o cliente preencher o custo. */
 export async function baixarPlanilhaCustos(lojaId, nomeArquivo) {
   const response = await fetch(`${API_BASE_URL}/itens/planilha-custos?lojaId=${lojaId}`, { headers: getHeaders() });
