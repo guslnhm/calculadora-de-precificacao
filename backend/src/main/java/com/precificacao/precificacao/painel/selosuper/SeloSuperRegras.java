@@ -54,7 +54,7 @@ public final class SeloSuperRegras {
         if (valor < minimo) {
             return Farol.VERMELHO;
         }
-        return valor < Math.ceil(minimo * 1.1) ? Farol.AMARELO : Farol.VERDE;
+        return valor < minimo + (minimo + 9) / 10 ? Farol.AMARELO : Farol.VERDE;
     }
 
     /** Nota média: vermelho abaixo de 4,7; amarelo de 4,7 a 4,79. */
