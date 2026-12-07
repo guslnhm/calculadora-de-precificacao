@@ -1,0 +1,22 @@
+name: tmp build capturas
+on:
+  push:
+    branches: [tmp/build-capturas]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - run: npm ci && npm run build
+        working-directory: frontend
+        env:
+          VITE_API_BASE_URL: http://api.mock
+      - run: |
+          mkdir -p capturas-build && cp -r frontend/dist capturas-build/
+          git config user.name "github-actions" && git config user.email "actions@github.com"
+          git add -f capturas-build && git commit -m "dist para capturas" && git push
