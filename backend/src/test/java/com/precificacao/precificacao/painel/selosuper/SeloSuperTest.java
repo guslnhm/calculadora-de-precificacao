@@ -80,7 +80,7 @@ class SeloSuperTest {
     @Test
     void leOSumarioDeAvaliacoes() throws Exception {
         ObjectMapper m = new ObjectMapper();
-        var a = AvaliacoesIfoodClient.lerSumario(m.readTree("{\"score\":4.786,\"totalReviewsCount\":87}"), "s");
+        var a = AvaliacoesIfoodClient.lerSumario(m.readTree("{\"totalReviewsCount\":142,\"validReviewsCount\":87,\"score\":4.786}"), "s");
         assertThat(a.nota()).isEqualByComparingTo("4.79");
         assertThat(a.total()).isEqualTo(87);
         var b = AvaliacoesIfoodClient.lerSumario(m.readTree("{\"summary\":{\"averageScore\":4.5,\"total\":12}}"), "s");
