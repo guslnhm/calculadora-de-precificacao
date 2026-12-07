@@ -560,6 +560,13 @@ export async function baixarPlanilhaCustos(lojaId, nomeArquivo) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+export const superApi = {
+  loja: (chave) => requisicao("GET", `/painel/super${query({ chave })}`),
+  carteira: () => requisicao("GET", "/painel/super/carteira"),
+  salvarNivel: (dados) => requisicao("PUT", "/painel/super/nivel", dados),
+  coletarAvaliacoes: () => requisicao("POST", "/painel/super/avaliacoes/coletar"),
+};
+
 export const painelApi = {
   carteira: (tipo, inicio, plataforma, inativas) =>
     requisicao("GET", `/painel/carteira${query({ tipo, inicio, plataforma, inativas: inativas ? "true" : undefined })}`),

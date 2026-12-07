@@ -66,32 +66,44 @@ public class CustosService {
 
     /** Ids do Portal (curtos) das lojas do painel: merchant pelo cadastro, loja só do BI pelos apelidos da operação. */
     List<String> idsPortal(List<String> chaves, List<String> semId) {
+        Map<String, List<String>> porChave = idsPortalPorChave(chaves);
+        Set<String> out = new LinkedHashSet<>();
+        for (String chave : chaves) {
+            List<String> ids = porChave.getOrDefault(chave, List.of());
+            if (ids.isEmpty()) {
+                semId.add(chave);
+            }
+            out.addAll(ids);
+        }
+        return new ArrayList<>(out);
+    }
+
+    /** Ids do Portal de cada loja (lista vazia quando a loja ainda não tem o id ligado). Lê os cadastros uma vez só. */
+    public Map<String, List<String>> idsPortalPorChave(java.util.Collection<String> chaves) {
         Map<String, String> porShort = repo.shortIds();
         List<PainelRepository.Alias> aliases = repo.aliases();
         List<PainelRepository.OperacaoBi> ops = repo.operacoesBi();
-        Set<String> out = new LinkedHashSet<>();
+        Map<String, List<String>> out = new java.util.LinkedHashMap<>();
         for (String chave : chaves) {
-            int antes = out.size();
+            Set<String> ids = new LinkedHashSet<>();
             if (chave.startsWith("bi:")) {
                 int op = Integer.parseInt(chave.substring(3));
                 aliases.stream().filter(a -> a.idOperacao() == op && a.shortId() != null && !a.shortId().isBlank())
-                        .forEach(a -> out.add(a.shortId().trim()));
+                        .forEach(a -> ids.add(a.shortId().trim()));
             } else if (!chave.startsWith("99:")) {
                 porShort.forEach((s, m) -> {
                     if (chave.equals(m)) {
-                        out.add(s);
+                        ids.add(s);
                     }
                 });
                 ops.stream().filter(o -> chave.equals(o.merchantId()))
                         .forEach(o -> aliases.stream().filter(a -> a.idOperacao() == o.idOperacao()
                                         && a.shortId() != null && !a.shortId().isBlank())
-                                .forEach(a -> out.add(a.shortId().trim())));
+                                .forEach(a -> ids.add(a.shortId().trim())));
             }
-            if (out.size() == antes) {
-                semId.add(chave);
-            }
+            out.put(chave, new ArrayList<>(ids));
         }
-        return new ArrayList<>(out);
+        return out;
     }
 
     public Custos custos(String chave, LocalDate inicio, LocalDate fim) {
