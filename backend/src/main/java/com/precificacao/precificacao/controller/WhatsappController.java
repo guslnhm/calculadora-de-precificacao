@@ -92,6 +92,12 @@ public class WhatsappController {
                 : whatsapp.conectarPorCodigo(instancia, telefone);
     }
 
+    /** Derruba a sessão do número e devolve um QR Code novo (quando aparece conectado, mas os envios falham). */
+    @PostMapping("/reconectar")
+    public Map<String, Object> reconectar(@RequestParam(required = false) String instancia) {
+        return whatsapp.reconectar(instancia);
+    }
+
     // ------------------------------------------------------------------ números
 
     /** Números que enviam: o principal (variável de ambiente) e os extras cadastrados aqui. */

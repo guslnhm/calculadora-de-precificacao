@@ -18,6 +18,8 @@ export default function ConexaoWhatsapp({ instancia = null, nome: nomeNumero = n
   const [telefone, setTelefone] = useState("");
   const [codigo, setCodigo] = useState(null);
   const [copiado, setCopiado] = useState(false);
+  // reconectar: derruba a sessão e gera QR novo (pede confirmação com um segundo clique)
+  const [confirmaReconectar, setConfirmaReconectar] = useState(false);
 
   const ler = useCallback(async () => {
     let atual;
@@ -51,6 +53,25 @@ export default function ConexaoWhatsapp({ instancia = null, nome: nomeNumero = n
       setCarregandoQr(false);
     }
   }, [ler, instancia]);
+
+  const reconectar = useCallback(async () => {
+    setCarregandoQr(true);
+    setErroQr("");
+    try {
+      const r = await whatsappApi.reconectar(instancia);
+      setConfirmaReconectar(false);
+      if (r.conectado) {
+        setErroQr("A Evolution ainda diz que está conectado. Espere alguns segundos e tente de novo.");
+      } else {
+        setSituacao((atual) => ({ ...atual, connected: false, state: "close" }));
+        setQr(r);
+      }
+    } catch (e) {
+      setErroQr(e.message);
+    } finally {
+      setCarregandoQr(false);
+    }
+  }, [instancia]);
 
   const gerarCodigo = useCallback(async () => {
     setCarregandoQr(true);
@@ -119,10 +140,25 @@ export default function ConexaoWhatsapp({ instancia = null, nome: nomeNumero = n
     );
   }
 
-  if (conectado) {
+  if (conectado && !qr) {
     return (
-      <div style={{ marginBottom: compacto ? 0 : "14px" }}>
+      <div style={{ marginBottom: compacto ? 0 : "14px", display: "flex", gap: "8px", alignItems: "center", flexWrap: "wrap" }}>
         <span style={pilula(cores.verde)}>● {nomeNumero ? "Conectado" : `WhatsApp conectado (${nome})`}</span>
+        {provider === "evolution" && !confirmaReconectar && (
+          <button style={{ ...s.botaoSec, padding: "4px 10px", fontSize: "12px" }} onClick={() => setConfirmaReconectar(true)}>
+            Reconectar (QR Code novo)
+          </button>
+        )}
+        {provider === "evolution" && confirmaReconectar && (
+          <>
+            <span style={s.suave}>Desconecta este número e gera um QR Code novo. Use quando as mensagens não estão saindo.</span>
+            <button style={s.botao} onClick={reconectar} disabled={carregandoQr}>
+              {carregandoQr ? "Reconectando…" : "Confirmar"}
+            </button>
+            <button style={s.botaoSec} onClick={() => setConfirmaReconectar(false)}>Cancelar</button>
+          </>
+        )}
+        {erroQr && <div style={{ ...s.erro, margin: 0 }}>{erroQr}</div>}
       </div>
     );
   }

@@ -48,6 +48,14 @@ public interface WhatsappSender {
         return conectar(instancia);
     }
 
+    /**
+     * Derruba a sessão do número e começa uma conexão nova (QR Code), para quando o provedor diz que está
+     * conectado mas os envios falham (sessão encerrada pelo celular).
+     */
+    default Map<String, Object> reconectar(String instancia) {
+        return conectar(instancia);
+    }
+
     List<GrupoWhatsapp> listarGrupos();
 
     /** Situação da conexão (ex.: connected, smartphoneConnected). */
