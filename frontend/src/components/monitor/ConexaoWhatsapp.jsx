@@ -61,7 +61,7 @@ export default function ConexaoWhatsapp({ instancia = null, nome: nomeNumero = n
       const r = await whatsappApi.reconectar(instancia);
       setConfirmaReconectar(false);
       if (r.conectado) {
-        setErroQr("A Evolution ainda diz que está conectado. Espere alguns segundos e tente de novo.");
+        setErroQr(r.mensagem || "A Evolution ainda diz que está conectado. Espere alguns segundos e tente de novo.");
       } else {
         setSituacao((atual) => ({ ...atual, connected: false, state: "close" }));
         setQr(r);
