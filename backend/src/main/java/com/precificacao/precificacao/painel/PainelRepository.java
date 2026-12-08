@@ -390,26 +390,27 @@ public class PainelRepository {
                 m.atualizadoPor(), m.valorBruto(), m.valorLiquido(), m.recebidoViaLoja(), m.repassadoPlataforma());
     }
 
-    /** Conversão e novos clientes da 99 lançados à mão (Portal 99Food). */
+    /** Conversão, novos clientes e tempo de entrega da 99 lançados à mão (Portal 99Food). */
     public record Manual99(String chave, String periodoTipo, LocalDate inicio, BigDecimal conversao,
-                           Integer novosClientes) {
+                           Integer novosClientes, BigDecimal tempoEntrega) {
     }
 
     public void salvarManual99(Manual99 m, String usuario, OffsetDateTime agora) {
         jdbc.update("""
-                INSERT INTO painel_manual_99 (chave, periodo_tipo, data_inicio, conversao, novos_clientes, atualizado_em,
-                    atualizado_por) VALUES (?,?,?,?,?,?,?)
+                INSERT INTO painel_manual_99 (chave, periodo_tipo, data_inicio, conversao, novos_clientes, tempo_entrega,
+                    atualizado_em, atualizado_por) VALUES (?,?,?,?,?,?,?,?)
                 ON CONFLICT (chave, periodo_tipo, data_inicio) DO UPDATE SET conversao = EXCLUDED.conversao,
-                    novos_clientes = EXCLUDED.novos_clientes, atualizado_em = EXCLUDED.atualizado_em,
-                    atualizado_por = EXCLUDED.atualizado_por
-                """, m.chave(), m.periodoTipo(), Date.valueOf(m.inicio()), m.conversao(), m.novosClientes(), agora,
-                usuario);
+                    novos_clientes = EXCLUDED.novos_clientes, tempo_entrega = EXCLUDED.tempo_entrega,
+                    atualizado_em = EXCLUDED.atualizado_em, atualizado_por = EXCLUDED.atualizado_por
+                """, m.chave(), m.periodoTipo(), Date.valueOf(m.inicio()), m.conversao(), m.novosClientes(),
+                m.tempoEntrega(), agora, usuario);
     }
 
     public List<Manual99> manuais99(String periodoTipo, LocalDate de, LocalDate ate) {
         return jdbc.query("SELECT * FROM painel_manual_99 WHERE periodo_tipo = ? AND data_inicio BETWEEN ? AND ?",
                 (rs, i) -> new Manual99(rs.getString("chave"), rs.getString("periodo_tipo"), data(rs, "data_inicio"),
-                        rs.getBigDecimal("conversao"), (Integer) rs.getObject("novos_clientes")),
+                        rs.getBigDecimal("conversao"), (Integer) rs.getObject("novos_clientes"),
+                        rs.getBigDecimal("tempo_entrega")),
                 periodoTipo, Date.valueOf(de), Date.valueOf(ate));
     }
 

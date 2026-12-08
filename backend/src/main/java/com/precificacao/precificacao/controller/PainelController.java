@@ -110,10 +110,10 @@ public class PainelController {
     }
 
     public record Manual99Request(String chave, String periodoTipo, LocalDate inicio, BigDecimal conversao,
-                                  Integer novosClientes) {
+                                  Integer novosClientes, BigDecimal tempoEntrega) {
     }
 
-    /** Conversão e novos clientes da 99 no período (Portal 99Food). */
+    /** Conversão, novos clientes e tempo de entrega (min) da 99 no período (Portal 99Food). */
     @PutMapping("/manual99")
     public Map<String, Object> manual99(@RequestBody Manual99Request req, HttpServletRequest http) {
         if (req.chave() == null || req.chave().isBlank() || req.chave().contains(",") || req.inicio() == null) {
@@ -126,8 +126,12 @@ public class PainelController {
         }
         Sessao s = Sessao.de(http);
         Object usuario = s != null ? s.nome() : http.getAttribute("usuarioNome");
+        BigDecimal tempo = req.tempoEntrega();
+        if (tempo != null && (tempo.signum() < 0 || tempo.compareTo(BigDecimal.valueOf(600)) > 0)) {
+            throw new IllegalArgumentException("Tempo de entrega em minutos, entre 0 e 600");
+        }
         repo.salvarManual99(new PainelRepository.Manual99(req.chave().strip(), p.tipo(), p.inicio(), conv,
-                req.novosClientes()), usuario == null ? null : usuario.toString(), OffsetDateTime.now(clock));
+                req.novosClientes(), tempo), usuario == null ? null : usuario.toString(), OffsetDateTime.now(clock));
         return Map.of("ok", true, "periodo", p);
     }
 

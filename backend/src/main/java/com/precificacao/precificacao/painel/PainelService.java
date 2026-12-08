@@ -692,7 +692,7 @@ public class PainelService {
             // números da API; conversão e novos clientes (que a API não traz) do BI, quando lançados lá
             Metricas api = de99(ds);
             return b == null ? api : com99(api, new PainelRepository.Manual99(c, p.tipo(), p.inicio(), b.conversao(),
-                    b.novosClientes()));
+                    b.novosClientes(), null));
         }
         if (b != null) {
             return deBi(b, null, null);
@@ -700,14 +700,15 @@ public class PainelService {
         return ds.isEmpty() ? null : de99(ds);
     }
 
-    /** Conversão e novos clientes da 99 lançados à mão por cima dos números da API/BI. */
+    /** Conversão, novos clientes e tempo de entrega da 99 lançados à mão por cima dos números da API/BI. */
     static Metricas com99(Metricas m, PainelRepository.Manual99 x) {
         if (m == null || x == null) {
             return m;
         }
         return new Metricas(m.fonte(), m.pedidos(), m.faturamento(), m.ticket(), m.cancelamentos(), m.taxaCancelamento(),
                 x.novosClientes() != null ? x.novosClientes() : m.novosClientes(),
-                x.conversao() != null ? x.conversao() : m.conversao(), m.repasse(), m.tempoEntrega(), m.incentivoLoja(),
+                x.conversao() != null ? x.conversao() : m.conversao(), m.repasse(),
+                x.tempoEntrega() != null ? x.tempoEntrega() : m.tempoEntrega(), m.incentivoLoja(),
                 m.minutosFechada(), m.perdaEstimada(), x.conversao() != null || m.conversaoManual(), m.repasseManual(),
                 m.valorBruto(), m.valorLiquido(), m.recebidoViaLoja(), m.repassadoPlataforma(), m.taxaRepasse(),
                 m.custoPlataforma());
