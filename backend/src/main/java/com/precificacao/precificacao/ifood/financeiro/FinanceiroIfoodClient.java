@@ -24,6 +24,12 @@ public class FinanceiroIfoodClient {
 
     /** Financial Events aceita no máximo 33 dias por consulta. */
     static final int MAX_DIAS_EVENTOS = 30;
+    /**
+     * Cada janela começa 7 dias antes do fim da anterior: o iFood só devolve o lançamento cuja semana de apuração
+     * cabe inteira no intervalo pedido, e sem sobreposição a semana que cruzava a divisa entre duas janelas sumia.
+     * Os lançamentos repetidos são gravados por chave (upsert), então a sobreposição não duplica nada.
+     */
+    static final int SOBREPOSICAO_EVENTOS = 7;
     /** Teto de páginas por consulta, para não ficar preso num laço se a API repetir a página. */
     static final int MAX_PAGINAS = 200;
 
@@ -119,11 +125,8 @@ public class FinanceiroIfoodClient {
     /** Eventos financeiros do período, em janelas de até 30 dias e todas as páginas. */
     public List<JsonNode> eventos(String merchantId, LocalDate de, LocalDate ate) {
         List<JsonNode> paginas = new ArrayList<>();
-        for (LocalDate ini = de; !ini.isAfter(ate); ini = ini.plusDays(MAX_DIAS_EVENTOS)) {
-            LocalDate fim = ini.plusDays(MAX_DIAS_EVENTOS - 1L);
-            if (fim.isAfter(ate)) {
-                fim = ate;
-            }
+        for (LocalDate[] j : janelasEventos(de, ate)) {
+            LocalDate ini = j[0], fim = j[1];
             for (int pagina = 1; pagina <= MAX_PAGINAS; pagina++) {
                 Map<String, Object> q = new LinkedHashMap<>();
                 q.put("beginDate", ini);
@@ -137,6 +140,22 @@ public class FinanceiroIfoodClient {
             }
         }
         return paginas;
+    }
+
+    /** Janelas de até 30 dias cobrindo de..ate, cada uma começando 7 dias antes do fim da anterior. */
+    static List<LocalDate[]> janelasEventos(LocalDate de, LocalDate ate) {
+        List<LocalDate[]> out = new ArrayList<>();
+        LocalDate ini = de;
+        while (!ini.isAfter(ate)) {
+            LocalDate fim = ini.plusDays(MAX_DIAS_EVENTOS - 1L);
+            if (!fim.isBefore(ate)) {
+                out.add(new LocalDate[]{ini, ate});
+                break;
+            }
+            out.add(new LocalDate[]{ini, fim});
+            ini = fim.minusDays(SOBREPOSICAO_EVENTOS - 1L);
+        }
+        return out;
     }
 
     /** Repasses com pagamento no período. */
