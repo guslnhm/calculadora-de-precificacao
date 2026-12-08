@@ -2,6 +2,8 @@ package com.precificacao.precificacao.whatsapp;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.net.URI;
@@ -21,6 +23,8 @@ import java.util.Map;
  * e envia para os grupos em que ele participa. Grupo = "1203…@g.us" (também aceita o formato da Z-API, "1203…-group").
  */
 public class EvolutionSender implements WhatsappSender {
+
+    private static final Logger log = LoggerFactory.getLogger(EvolutionSender.class);
 
     private final String base;
     private final String apiKey;
@@ -196,12 +200,45 @@ public class EvolutionSender implements WhatsappSender {
         return m;
     }
 
+    /**
+     * Derruba a sessão travada (aparece "open", mas os envios dão Connection Closed). Com a conexão já caída o
+     * logout costuma falhar, então tenta, nesta ordem: logout, reiniciar a instância e, por fim, apagar a
+     * instância. A próxima conexão a recria do zero (mesmo nome, mesmas opções) e devolve um QR Code novo.
+     */
     @Override
     public Map<String, Object> reconectar(String instancia) {
         String instanciaUrl = inst(instancia);
-        chamarSemFalha("DELETE", "/instance/logout/" + instanciaUrl, Map.of());
+        List<String> passos = new ArrayList<>();
+        Resposta r = chamarSemFalha("DELETE", "/instance/logout/" + instanciaUrl, Map.of());
+        passos.add("logout " + r.status());
         dormir(2500);
+        if (aberta(instanciaUrl)) {
+            r = chamarSemFalha("POST", "/instance/restart/" + instanciaUrl, Map.of());
+            if (r.status() == 404 || r.status() == 405) {
+                r = chamarSemFalha("PUT", "/instance/restart/" + instanciaUrl, Map.of());
+            }
+            passos.add("restart " + r.status());
+            dormir(3000);
+        }
+        if (aberta(instanciaUrl)) {
+            r = chamarSemFalha("DELETE", "/instance/delete/" + instanciaUrl, Map.of());
+            passos.add("delete " + r.status());
+            dormir(2500);
+        }
+        log.info("[whatsapp] reconectar {}: {}", instanciaUrl, passos);
+        if (aberta(instanciaUrl)) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("conectado", true);
+            m.put("mensagem", "A Evolution não largou a sessão (" + String.join(", ", passos)
+                    + "). Faça o logout da instância no painel da Evolution.");
+            return m;
+        }
         return conectar(instancia, null);
+    }
+
+    private boolean aberta(String instanciaUrl) {
+        Resposta e = get("/instance/connectionState/" + instanciaUrl);
+        return e.ok() && "open".equals(json(e).path("instance").path("state").asText());
     }
 
     /** Resposta da Evolution sem as partes longas/sensíveis (QR em base64 e o "code" da sessão). */
