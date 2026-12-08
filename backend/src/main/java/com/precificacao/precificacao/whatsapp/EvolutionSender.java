@@ -196,6 +196,14 @@ public class EvolutionSender implements WhatsappSender {
         return m;
     }
 
+    @Override
+    public Map<String, Object> reconectar(String instancia) {
+        String instanciaUrl = inst(instancia);
+        chamarSemFalha("DELETE", "/instance/logout/" + instanciaUrl, Map.of());
+        dormir(2500);
+        return conectar(instancia, null);
+    }
+
     /** Resposta da Evolution sem as partes longas/sensíveis (QR em base64 e o "code" da sessão). */
     static String resumo(String corpo) {
         if (corpo == null) {

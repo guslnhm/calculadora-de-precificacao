@@ -449,6 +449,7 @@ export const whatsappApi = {
   gruposDisponiveis: (instancia) => requisicao("GET", `/whatsapp/grupos-disponiveis${qInst(instancia)}`),
   situacao: (instancia) => requisicao("GET", `/whatsapp/situacao${qInst(instancia)}`),
   conectar: (instancia) => requisicao("POST", `/whatsapp/conectar${qInst(instancia)}`),
+  reconectar: (instancia) => requisicao("POST", `/whatsapp/reconectar${qInst(instancia)}`),
   conectarPorCodigo: (instancia, telefone) =>
     requisicao("POST", `/whatsapp/conectar${qInst(instancia)}${instancia ? "&" : "?"}telefone=${encodeURIComponent(telefone)}`),
   numeros: () => requisicao("GET", "/whatsapp/numeros"),
