@@ -301,6 +301,20 @@ public class PainelRepository {
                 tipo, java.sql.Date.valueOf(de), java.sql.Date.valueOf(ate), chave));
     }
 
+    /** Última alteração de cardápio marcada (início da semana) de cada loja até a data. */
+    public Map<String, LocalDate> ultimasAlteracoesCardapio(LocalDate ate) {
+        Map<String, LocalDate> out = new HashMap<>();
+        jdbc.query("""
+                SELECT COALESCE(v.merchant_id, 'bi:' || b.id_operacao) chave, max(b.data_inicio)
+                FROM painel_bi_periodo b
+                LEFT JOIN painel_operacao_vinculo v ON v.id_operacao = b.id_operacao
+                WHERE b.alteracao_cardapio AND b.periodo_tipo = 'SEMANAL' AND b.data_inicio <= ?
+                GROUP BY 1""", rs -> {
+            out.put(rs.getString(1), rs.getDate(2).toLocalDate());
+        }, java.sql.Date.valueOf(ate));
+        return out;
+    }
+
     public List<OperacaoBi> operacoesBi() {
         return jdbc.query("""
                 SELECT DISTINCT ON (b.id_operacao) b.id_operacao, b.plataforma, b.operacao, b.loja, v.merchant_id, v.metodo

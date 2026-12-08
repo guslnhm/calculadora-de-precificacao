@@ -253,7 +253,7 @@ public final class Destaques {
                 l.add((vermelho(x) ? "🔴 " : "🟡 ") + "*" + x.loja() + "*: *" + pct(x.custo(), 1) + "*\n"
                         + "_" + x.pedidos() + " pedidos" + cob + "_");
             }
-            l.add("_Estimativa pelo relatório de pedidos (sem anúncios, mensalidade e antecipação)._");
+            l.add("_Estimativa pelas vendas do dia na API do iFood (sem anúncios, mensalidade e antecipação)._");
             blocos.add(String.join("\n\n", l));
         }
         if (!recordes.isEmpty()) {

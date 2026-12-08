@@ -1,11 +1,13 @@
 package com.precificacao.precificacao.painel.base;
 
 import com.precificacao.precificacao.ifood.IfoodProperties;
+import com.precificacao.precificacao.ifood.financeiro.FinanceiroIfoodRepository;
 import com.precificacao.precificacao.monitor.EnvioWhatsapp;
 import com.precificacao.precificacao.monitor.GrupoWhatsappRepository;
 import com.precificacao.precificacao.monitor.MonitorModelos.Grupo;
 import com.precificacao.precificacao.monitor.MonitorProperties;
 import com.precificacao.precificacao.monitor.MonitorRepository;
+import com.precificacao.precificacao.painel.PainelRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -22,19 +24,27 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Destaques do dia anterior (custo do iFood acima do limite e recordes) para o(s) grupo(s) admin.
- * Sai uma vez por dia, a partir do horário do resumo diário, assim que o relatório de pedidos de ontem estiver na
- * base (pelo menos metade dos pedidos do mesmo dia da semana anterior). Se às 15h o relatório ainda não
- * chegou, avisa uma vez o grupo admin.
+ * Destaques do dia anterior (custo do iFood acima do limite e recordes) para o(s) grupo(s) admin, só com dados das
+ * APIs do iFood (nada de relatório importado):
+ * <ul>
+ *   <li>custo do iFood: vendas de ontem da API Sales (coleta do Financeiro às 07:15);</li>
+ *   <li>recordes: histórico diário do painel (API Analytics).</li>
+ * </ul>
+ * Sai uma vez por dia, a partir do horário do resumo diário, assim que as vendas de ontem chegaram (pelo menos
+ * metade das do mesmo dia da semana anterior). Se até o meio-dia não chegarem, sai só com os recordes e avisa que o
+ * custo ficou de fora.
  */
 @Service
 public class DestaquesService {
 
     private static final Logger log = LoggerFactory.getLogger(DestaquesService.class);
-    static final LocalTime LEMBRETE = LocalTime.of(15, 0);
+    static final LocalTime LIMITE_ESPERA = LocalTime.of(12, 0);
     static final Duration INTERVALO_CHECAGEM = Duration.ofMinutes(5);
+    static final int DIAS_HISTORICO = 730;
+    static final String SEM_CUSTO = "_Custo do iFood fora desta vez: as vendas de ontem ainda não chegaram da API do Financeiro._";
 
-    private final BaseHistoricaService base;
+    private final PainelRepository painel;
+    private final FinanceiroIfoodRepository financeiro;
     private final GrupoWhatsappRepository grupos;
     private final EnvioWhatsapp envio;
     private final MonitorRepository monitorRepo;
@@ -43,9 +53,11 @@ public class DestaquesService {
     private final ZoneId zona;
     private OffsetDateTime ultimaChecagem;
 
-    public DestaquesService(BaseHistoricaService base, GrupoWhatsappRepository grupos, EnvioWhatsapp envio,
-                            MonitorRepository monitorRepo, MonitorProperties monitorCfg, Clock clock, IfoodProperties ifood) {
-        this.base = base;
+    public DestaquesService(PainelRepository painel, FinanceiroIfoodRepository financeiro, GrupoWhatsappRepository grupos,
+                            EnvioWhatsapp envio, MonitorRepository monitorRepo, MonitorProperties monitorCfg, Clock clock,
+                            IfoodProperties ifood) {
+        this.painel = painel;
+        this.financeiro = financeiro;
         this.grupos = grupos;
         this.envio = envio;
         this.monitorRepo = monitorRepo;
@@ -56,7 +68,7 @@ public class DestaquesService {
 
     /** Chamado a cada ciclo do monitor; checa no máximo a cada 5 min. */
     public synchronized void ciclo() {
-        if (!base.configurada() || monitorCfg.resumoDiario() == null || monitorCfg.resumoDiario().isBlank()) {
+        if (monitorCfg.resumoDiario() == null || monitorCfg.resumoDiario().isBlank()) {
             return;
         }
         OffsetDateTime agora = OffsetDateTime.now(clock);
@@ -71,12 +83,12 @@ public class DestaquesService {
             return;
         }
         LocalDate ontem = hoje.minusDays(1);
-        if (relatorioChegou(ontem)) {
+        if (painel.pedidosDoDia(ontem) <= 0) {
+            return; // o Analytics ainda não liberou o dia
+        }
+        boolean vendas = vendasChegaram(ontem);
+        if (vendas || !agora.isBefore(hoje.atTime(LIMITE_ESPERA).atZone(zona).toOffsetDateTime())) {
             enviar(ontem);
-        } else if (!agora.isBefore(hoje.atTime(LEMBRETE).atZone(zona).toOffsetDateTime())
-                && !enviadoDesde("destaques-lembrete", inicioHoje)) {
-            paraAdmins("destaques-lembrete", "📎 O relatório de pedidos de ontem (" + ontem.format(DateTimeFormatter.ofPattern("dd/MM"))
-                    + ") ainda não foi enviado ao site. Sem ele não dá para calcular o custo do iFood nem os recordes do dia.");
         }
     }
 
@@ -85,27 +97,33 @@ public class DestaquesService {
         return u != null && !u.isBefore(desde);
     }
 
-    boolean relatorioChegou(LocalDate dia) {
-        return base.naBase(c -> {
-            int doDia = Destaques.pedidosDoDia(c, dia);
-            int semanaPassada = Destaques.pedidosDoDia(c, dia.minusDays(7));
-            return doDia >= 10 && doDia * 2 >= semanaPassada;
-        });
+    /** As vendas do dia já vieram da API Sales (pelo menos 10 e metade das do mesmo dia da semana anterior). */
+    boolean vendasChegaram(LocalDate dia) {
+        return chegaram(financeiro.vendasConcluidas(dia), financeiro.vendasConcluidas(dia.minusDays(7)));
+    }
+
+    static boolean chegaram(int doDia, int semanaPassada) {
+        return doDia >= 10 && doDia * 2 >= semanaPassada;
     }
 
     /** Texto dos destaques do dia (sem enviar). */
     public String texto(LocalDate dia) {
-        return base.naBase(c -> {
-            String t = Destaques.mensagem(dia, Destaques.custos(c, dia), Destaques.recordes(c, dia), Destaques.LIMITE_CUSTO);
-            return t != null ? t : "📈 *Destaques de ontem — " + dia.format(DateTimeFormatter.ofPattern("dd/MM"))
+        Map<String, String> nomes = painel.nomesLojas();
+        boolean comCusto = vendasChegaram(dia);
+        List<Destaques.Custo> custos = comCusto ? DestaquesApi.custos(financeiro.vendasDoDia(dia), nomes) : List.of();
+        List<Destaques.Recorde> recordes = DestaquesApi.recordes(painel.dias(null, dia.minusDays(DIAS_HISTORICO), dia),
+                dia, painel.ultimasAlteracoesCardapio(dia), nomes);
+        String t = Destaques.mensagem(dia, custos, recordes, Destaques.LIMITE_CUSTO);
+        if (t == null) {
+            t = "📈 *Destaques de ontem — " + dia.format(DateTimeFormatter.ofPattern("dd/MM"))
                     + "*\nNenhuma loja com custo do iFood acima de 35% e nenhum recorde.";
-        });
+        }
+        return comCusto ? t : t + "\n\n" + SEM_CUSTO;
     }
 
     /** Envia os destaques do dia ao(s) grupo(s) admin. */
     public synchronized Map<String, String> enviar(LocalDate dia) {
-        String t = texto(dia);
-        return paraAdmins("destaques", t);
+        return paraAdmins("destaques", texto(dia));
     }
 
     private Map<String, String> paraAdmins(String tipo, String texto) {

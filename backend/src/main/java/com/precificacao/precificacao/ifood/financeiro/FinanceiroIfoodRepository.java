@@ -207,4 +207,28 @@ public class FinanceiroIfoodRepository {
                         + "AND arquivo_gz IS NOT NULL", (rs, i) -> rs.getBytes(1), merchantId, competencia)
                 .stream().findFirst();
     }
+
+    /** Uma venda do dia (API Sales), com o que o cálculo do custo do iFood precisa. */
+    public record VendaDia(String merchantId, String status, String tipoEntrega, String pagamento, String responsavel,
+                           BigDecimal itens, BigDecimal taxaEntrega, BigDecimal taxaServico, BigDecimal beneficioIfood,
+                           BigDecimal beneficioLoja, BigDecimal beneficioOutros, BigDecimal saldo) {
+    }
+
+    public List<VendaDia> vendasDoDia(LocalDate dia) {
+        return jdbc.query("""
+                SELECT merchant_id, status, tipo_entrega, pagamento, responsavel, itens, taxa_entrega, taxa_servico,
+                       beneficio_ifood, beneficio_loja, beneficio_outros, saldo
+                FROM ifood_fin_venda WHERE dia = ?""",
+                (rs, i) -> new VendaDia(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4),
+                        rs.getString(5), rs.getBigDecimal(6), rs.getBigDecimal(7), rs.getBigDecimal(8),
+                        rs.getBigDecimal(9), rs.getBigDecimal(10), rs.getBigDecimal(11), rs.getBigDecimal(12)),
+                Date.valueOf(dia));
+    }
+
+    /** Vendas concluídas do dia já coletadas da API Sales (todas as lojas). */
+    public int vendasConcluidas(LocalDate dia) {
+        Integer n = jdbc.queryForObject("SELECT count(*) FROM ifood_fin_venda WHERE dia = ? AND status = 'CONCLUDED'",
+                Integer.class, Date.valueOf(dia));
+        return n == null ? 0 : n;
+    }
 }
