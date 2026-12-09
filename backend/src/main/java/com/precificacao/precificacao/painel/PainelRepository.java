@@ -132,6 +132,22 @@ public class PainelRepository {
                 rs.getBigDecimal("tempo_entrega"), rs.getBigDecimal("tempo_preparo"), rs.getBigDecimal("atraso")), args);
     }
 
+    /** Dias de várias lojas (lista vazia: nada). */
+    public List<LinhaDia> diasDe(java.util.Collection<String> merchants, LocalDate de, LocalDate ate) {
+        if (merchants.isEmpty()) {
+            return List.of();
+        }
+        List<Object> args = new ArrayList<>(List.of(Date.valueOf(de), Date.valueOf(ate)));
+        args.addAll(merchants);
+        return jdbc.query("SELECT * FROM painel_dia WHERE dia BETWEEN ? AND ? AND merchant_id IN ("
+                        + String.join(",", java.util.Collections.nCopies(merchants.size(), "?")) + ") ORDER BY merchant_id, dia",
+                (rs, i) -> new LinhaDia(rs.getString("merchant_id"), rs.getDate("dia").toLocalDate(),
+                        rs.getInt("pedidos"), rs.getInt("cancelados"), rs.getBigDecimal("gmv"), rs.getBigDecimal("gmv_cancelado"),
+                        (Integer) rs.getObject("novos_clientes"), rs.getBigDecimal("incentivo_loja"),
+                        rs.getBigDecimal("tempo_entrega"), rs.getBigDecimal("tempo_preparo"), rs.getBigDecimal("atraso")),
+                args.toArray());
+    }
+
     // ----------------------------------------------------------------- curva
 
     @Transactional

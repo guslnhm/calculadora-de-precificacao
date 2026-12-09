@@ -984,7 +984,7 @@ public class PainelService {
     }
 
     /** Junta incidentes sobrepostos da mesma loja (várias operações/canais fechados ao mesmo tempo). */
-    static List<Intervalo> unir(List<Intervalo> lista) {
+    public static List<Intervalo> unir(List<Intervalo> lista) {
         List<Intervalo> ord = new ArrayList<>(lista);
         ord.sort(Comparator.comparing(Intervalo::merchantId).thenComparing(Intervalo::inicio));
         List<Intervalo> out = new ArrayList<>();

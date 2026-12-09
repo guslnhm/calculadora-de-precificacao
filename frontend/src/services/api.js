@@ -622,6 +622,12 @@ export const painelApi = {
   enviarRelatorio: (arquivo) => enviarArquivo("/painel/base/relatorio", arquivo),
 };
 
+// Visão do dia (ontem por padrão)
+export const diaApi = {
+  loja: (chave, dia) => requisicao("GET", `/painel/dia${query({ chave, dia: dia || undefined })}`),
+  carteira: (dia) => requisicao("GET", `/painel/dia/carteira${query({ dia: dia || undefined })}`),
+};
+
 // Clientes (donos) e as lojas de cada um
 export const clientesApi = {
   listar: () => requisicao("GET", "/painel/clientes"),
