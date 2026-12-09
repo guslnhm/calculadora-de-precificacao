@@ -50,18 +50,114 @@ public class FinanceiroIfoodRepository {
         }
     }
 
+    /** Dias de detalhe guardados lançamento a lançamento; antes disso, só as somas por dia. */
+    public static final int DIAS_DETALHE = 45;
+
+    /** Dia do lançamento: o do pedido (no fuso das lojas); sem pedido, o início da apuração. */
+    public static final String DIA_SQL = "coalesce((ref_data AT TIME ZONE 'America/Sao_Paulo')::date, periodo_inicio)";
+
+    /**
+     * Guarda os lançamentos: cada um é somado uma única vez em ifood_fin_evento_dia (marcado em
+     * ifood_fin_evento_visto) e, se for dos últimos 45 dias, guardado também com o detalhe.
+     */
     @Transactional
     public void salvarEventos(String merchantId, List<LeitorFinanceiro.Evento> eventos) {
+        LocalDate corte = LocalDate.now(java.time.ZoneId.of("America/Sao_Paulo")).minusDays(DIAS_DETALHE);
         for (LeitorFinanceiro.Evento e : eventos) {
+            LocalDate dia = e.refData() != null
+                    ? e.refData().atZoneSameInstant(java.time.ZoneId.of("America/Sao_Paulo")).toLocalDate()
+                    : e.periodoInicio();
+            if (dia == null) {
+                continue;
+            }
+            LocalDate pIni = e.periodoInicio() == null ? SEM_PERIODO : e.periodoInicio();
+            LocalDate pFim = e.periodoFim() == null ? pIni : e.periodoFim();
             jdbc.update("""
-                    INSERT INTO ifood_fin_evento (merchant_id, chave, nome, descricao, gatilho, competencia, periodo_inicio,
-                        periodo_fim, ref_tipo, ref_id, ref_data, impacto, valor, base_calculo, repasse_previsto, pagamento,
-                        responsavel, atualizado_em)
-                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, now())
-                    ON CONFLICT (merchant_id, chave) DO NOTHING""",
-                    merchantId, e.chave(), e.nome(), e.descricao(), e.gatilho(), e.competencia(), d(e.periodoInicio()),
-                    d(e.periodoFim()), e.refTipo(), e.refId(), e.refData(), e.impacto(), e.valor(), e.baseCalculo(),
-                    d(e.repassePrevisto()), e.pagamento(), e.responsavel());
+                    WITH novo AS (
+                      INSERT INTO ifood_fin_evento_visto (hash) VALUES (hashtextextended(? || ':' || ?, 0))
+                      ON CONFLICT DO NOTHING RETURNING hash)
+                    INSERT INTO ifood_fin_evento_dia (merchant_id, dia, nome, descricao, impacto, periodo_inicio, periodo_fim,
+                        valor, qtd)
+                    SELECT ?, ?, ?, ?, ?, ?, ?, ?, 1 FROM novo
+                    ON CONFLICT (merchant_id, dia, nome, descricao, impacto, periodo_inicio, periodo_fim)
+                    DO UPDATE SET valor = ifood_fin_evento_dia.valor + EXCLUDED.valor, qtd = ifood_fin_evento_dia.qtd + 1""",
+                    merchantId, e.chave(), merchantId, d(dia), nz(e.nome()), nz(e.descricao()), e.impacto(), d(pIni),
+                    d(pFim), e.valor() == null ? BigDecimal.ZERO : e.valor());
+            if (!dia.isBefore(corte)) {
+                jdbc.update("""
+                        INSERT INTO ifood_fin_evento (merchant_id, chave, nome, descricao, gatilho, competencia, periodo_inicio,
+                            periodo_fim, ref_tipo, ref_id, ref_data, impacto, valor, base_calculo, repasse_previsto, pagamento,
+                            responsavel, atualizado_em)
+                        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, now())
+                        ON CONFLICT (merchant_id, chave) DO NOTHING""",
+                        merchantId, e.chave(), e.nome(), e.descricao(), e.gatilho(), e.competencia(), d(e.periodoInicio()),
+                        d(e.periodoFim()), e.refTipo(), e.refId(), e.refData(), e.impacto(), e.valor(), e.baseCalculo(),
+                        d(e.repassePrevisto()), e.pagamento(), e.responsavel());
+            }
+        }
+    }
+
+    static final LocalDate SEM_PERIODO = LocalDate.of(1900, 1, 1);
+
+    private static String nz(String s) {
+        return s == null ? "" : s;
+    }
+
+    // ------------------------------------------------------------- compactação
+
+    public String estado(String chave) {
+        return jdbc.query("SELECT valor FROM ifood_fin_estado WHERE chave = ?", rs -> rs.next() ? rs.getString(1) : null, chave);
+    }
+
+    public void gravarEstado(String chave, String valor) {
+        jdbc.update("INSERT INTO ifood_fin_estado (chave, valor) VALUES (?, ?) ON CONFLICT (chave) DO UPDATE SET valor = EXCLUDED.valor",
+                chave, valor);
+    }
+
+    /** Primeiro e último dia dos lançamentos com detalhe (nulo sem nenhum). */
+    public LocalDate[] faixaDetalhe() {
+        return jdbc.query("SELECT min(" + DIA_SQL + "), max(" + DIA_SQL + ") FROM ifood_fin_evento", rs -> {
+            rs.next();
+            java.sql.Date a = rs.getDate(1), b = rs.getDate(2);
+            return a == null ? null : new LocalDate[]{a.toLocalDate(), b.toLocalDate()};
+        });
+    }
+
+    /** Soma nos totais por dia os lançamentos com detalhe do trecho que ainda não foram contados. Devolve quantos. */
+    @Transactional
+    public int somarDetalhe(LocalDate de, LocalDate ate) {
+        return jdbc.update("""
+                WITH base AS (
+                  SELECT hashtextextended(merchant_id || ':' || chave, 0) h, merchant_id, %1$s dia,
+                         coalesce(nome, '') nome, coalesce(descricao, '') descricao, coalesce(impacto, false) impacto,
+                         coalesce(periodo_inicio, DATE '1900-01-01') pi,
+                         coalesce(periodo_fim, periodo_inicio, DATE '1900-01-01') pf, coalesce(valor, 0) valor
+                  FROM ifood_fin_evento WHERE %1$s BETWEEN ? AND ?),
+                novos AS (
+                  INSERT INTO ifood_fin_evento_visto (hash) SELECT DISTINCT h FROM base ON CONFLICT DO NOTHING RETURNING hash)
+                INSERT INTO ifood_fin_evento_dia (merchant_id, dia, nome, descricao, impacto, periodo_inicio, periodo_fim,
+                    valor, qtd)
+                SELECT merchant_id, dia, nome, descricao, impacto, pi, pf, sum(valor), count(*)
+                FROM base WHERE h IN (SELECT hash FROM novos)
+                GROUP BY merchant_id, dia, nome, descricao, impacto, pi, pf
+                ON CONFLICT (merchant_id, dia, nome, descricao, impacto, periodo_inicio, periodo_fim)
+                DO UPDATE SET valor = ifood_fin_evento_dia.valor + EXCLUDED.valor, qtd = ifood_fin_evento_dia.qtd + EXCLUDED.qtd"""
+                .formatted(DIA_SQL), d(de), d(ate));
+    }
+
+    /**
+     * Mantém o detalhe só dos últimos 45 dias. Na primeira vez (tabela enorme) copia os recentes, esvazia a tabela
+     * com TRUNCATE (devolve o disco na hora, sem VACUUM FULL) e devolve os recentes; depois, só apaga os antigos.
+     */
+    @Transactional
+    public void podarDetalhe(LocalDate corte, boolean esvaziar) {
+        if (esvaziar) {
+            jdbc.execute("CREATE TEMP TABLE fin_evento_recente ON COMMIT DROP AS SELECT * FROM ifood_fin_evento WHERE "
+                    + DIA_SQL + " >= DATE '" + corte + "'");
+            jdbc.execute("TRUNCATE ifood_fin_evento");
+            jdbc.execute("INSERT INTO ifood_fin_evento SELECT * FROM fin_evento_recente");
+        } else {
+            jdbc.update("DELETE FROM ifood_fin_evento WHERE " + DIA_SQL + " < ?", d(corte));
         }
     }
 
@@ -153,8 +249,11 @@ public class FinanceiroIfoodRepository {
     /** Soma dos eventos com impacto no repasse dentro de um período de apuração. */
     public BigDecimal somaEventosComImpacto(String merchantId, LocalDate ini, LocalDate fim) {
         return jdbc.queryForObject("""
-                SELECT COALESCE(sum(valor), 0) FROM ifood_fin_evento
-                WHERE merchant_id = ? AND impacto AND periodo_inicio >= ? AND COALESCE(periodo_fim, periodo_inicio) <= ?""",
+                SELECT COALESCE(sum(valor), 0) FROM %s
+                WHERE merchant_id = ? AND impacto AND periodo_inicio >= ? AND periodo_fim <= ?""".formatted(
+                "S".equals(estado("compactado")) ? "ifood_fin_evento_dia"
+                        : "(SELECT merchant_id, impacto, valor, periodo_inicio, coalesce(periodo_fim, periodo_inicio) periodo_fim"
+                        + " FROM ifood_fin_evento) ev"),
                 BigDecimal.class, merchantId, d(ini), d(fim));
     }
 
