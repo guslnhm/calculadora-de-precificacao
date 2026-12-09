@@ -279,17 +279,19 @@ function Lancamento({ dados, onSalvo }) {
   );
 }
 
-/** Conversão e novos clientes da 99 no período (Portal 99Food). */
+/** Conversão, novos clientes e tempo de entrega da 99 no período (Portal 99Food). */
 function Lancamento99({ dados, onSalvo }) {
   const m = dados.porPlataforma?.["99FOOD"] || {};
   const [conv, setConv] = useState(m.conversao != null ? paraTexto(m.conversao * 100) : "");
   const [novos, setNovos] = useState(m.novosClientes != null ? String(m.novosClientes) : "");
+  const [tempo, setTempo] = useState(m.tempoEntrega != null ? paraTexto(m.tempoEntrega) : "");
   const [msg, setMsg] = useState("");
 
   async function salvar() {
     const c = lerNumero(conv);
     const n = lerNumero(novos);
-    if (Number.isNaN(c) || Number.isNaN(n)) {
+    const t = lerNumero(tempo);
+    if (Number.isNaN(c) || Number.isNaN(n) || Number.isNaN(t)) {
       setMsg("Confira os números (use vírgula para os decimais).");
       return;
     }
@@ -298,6 +300,7 @@ function Lancamento99({ dados, onSalvo }) {
       await painelApi.salvarManual99({
         chave: dados.chave, periodoTipo: dados.periodo.tipo, inicio: dados.periodo.inicio,
         conversao: c == null ? null : c / 100, novosClientes: n == null ? null : Math.round(n),
+        tempoEntrega: t,
       });
       setMsg("Salvo");
       onSalvo();
@@ -314,6 +317,9 @@ function Lancamento99({ dados, onSalvo }) {
       </label>
       <label style={rotulo}>Novos clientes 99
         <input value={novos} onChange={(e) => setNovos(e.target.value)} style={{ ...campo, width: 90 }} placeholder="0" />
+      </label>
+      <label style={rotulo}>Tempo de entrega 99 (min)
+        <input value={tempo} onChange={(e) => setTempo(e.target.value)} style={{ ...campo, width: 90 }} placeholder="35" />
       </label>
       <button onClick={salvar} style={botao}>Salvar</button>
       {msg && <span style={{ fontSize: 12, color: cor.textoSuave }}>{msg}</span>}

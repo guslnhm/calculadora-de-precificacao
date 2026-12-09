@@ -284,6 +284,19 @@ class PainelCalculosTest {
         assertThat(t.taxaCancelamento()).isNull();
     }
 
+    @Test
+    void manual99SobrepoeTempoDeEntrega() {
+        PainelService.Metricas api = met(40, "2000", null, null, null, null, null);
+        PainelService.Metricas m = PainelService.com99(api, new PainelRepository.Manual99("x", "SEMANAL",
+                LocalDate.of(2026, 11, 30), new BigDecimal("0.0812"), 7, new BigDecimal("38.5")));
+        assertThat(m.tempoEntrega()).isEqualByComparingTo("38.5");
+        assertThat(m.conversao()).isEqualByComparingTo("0.0812");
+        assertThat(m.novosClientes()).isEqualTo(7);
+        PainelService.Metricas semTempo = PainelService.com99(met(40, "2000", null, null, null, null, "31"),
+                new PainelRepository.Manual99("x", "SEMANAL", LocalDate.of(2026, 11, 30), null, null, null));
+        assertThat(semTempo.tempoEntrega()).isEqualByComparingTo("31");
+    }
+
     private static PainelService.Metricas met(int ped, String fat, String conv, Integer novos, String repasse, String bruto,
                                               String tempo) {
         return new PainelService.Metricas("BI", ped, new BigDecimal(fat), null, 1, null, novos,
