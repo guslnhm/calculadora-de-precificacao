@@ -14,7 +14,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Lê os lançamentos do Financeiro já guardados (ifood_fin_evento) por loja e período. A data do lançamento é a do
+ * Lê as somas por dia dos lançamentos do Financeiro (ifood_fin_evento_dia) por loja e período. A data do lançamento é a do
  * pedido (referência); ocorrências sem pedido ficam no início do período de apuração.
  */
 @Component
@@ -25,12 +25,26 @@ public class FinanceiroPeriodos implements FonteFinanceiro {
             "DELIVERY_FEE_IFOOD", "SERVICE_FEE", "REFUND_SERVICE_FEE", "CONVENIENCE_FEE");
     public static final String DESCONTO_LOJA = "STORE_SUBSIDY";
 
-    private static final String DIA = "coalesce((ref_data AT TIME ZONE 'America/Sao_Paulo')::date, periodo_inicio)";
-
     private final JdbcTemplate jdbc;
+    private volatile boolean compactado;
 
     public FinanceiroPeriodos(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
+    }
+
+    /**
+     * De onde ler: as somas por dia, depois que a compactação terminou; antes disso (logo após o deploy), os
+     * lançamentos com detalhe, como sempre foi.
+     */
+    private String fonte() {
+        if (!compactado) {
+            String v = jdbc.query("SELECT valor FROM ifood_fin_estado WHERE chave = 'compactado'",
+                    rs -> rs.next() ? rs.getString(1) : null);
+            compactado = "S".equals(v);
+        }
+        return compactado ? "ifood_fin_evento_dia"
+                : "(SELECT merchant_id, " + FinanceiroIfoodRepository.DIA_SQL + " dia, nome, coalesce(descricao, '') descricao,"
+                + " coalesce(impacto, false) impacto, valor FROM ifood_fin_evento) ev";
     }
 
     /** Lista como literal de array do Postgres ({a,b}); ids são UUIDs, sem vírgula nem chave. */
@@ -51,9 +65,9 @@ public class FinanceiroPeriodos implements FonteFinanceiro {
                          - coalesce(sum(valor) FILTER (WHERE nome = '%s'), 0) AS vendas,
                        coalesce(sum(valor) FILTER (WHERE impacto), 0) AS liquido,
                        coalesce(sum(valor) FILTER (WHERE nome = 'ORDER_PAYMENT' AND NOT impacto), 0) AS recebido
-                FROM ifood_fin_evento
-                WHERE merchant_id = ANY (?::varchar[]) AND %s BETWEEN ? AND ?
-                GROUP BY merchant_id""".formatted(vendas, DESCONTO_LOJA, DIA),
+                FROM %s
+                WHERE merchant_id = ANY (?::varchar[]) AND dia BETWEEN ? AND ?
+                GROUP BY merchant_id""".formatted(vendas, DESCONTO_LOJA, fonte()),
                 rs -> {
                     out.put(rs.getString(1), new Resumo(rs.getBigDecimal(2), rs.getBigDecimal(3), rs.getBigDecimal(4)));
                 },
@@ -67,10 +81,10 @@ public class FinanceiroPeriodos implements FonteFinanceiro {
             return List.of();
         }
         return jdbc.query("""
-                SELECT nome, coalesce(descricao, ''), coalesce(impacto, false), sum(valor)
-                FROM ifood_fin_evento
-                WHERE merchant_id = ANY (?::varchar[]) AND %s BETWEEN ? AND ?
-                GROUP BY 1, 2, 3""".formatted(DIA),
+                SELECT nome, descricao, impacto, sum(valor)
+                FROM %s
+                WHERE merchant_id = ANY (?::varchar[]) AND dia BETWEEN ? AND ?
+                GROUP BY 1, 2, 3""".formatted(fonte()),
                 (rs, i) -> new Grupo(rs.getString(1), rs.getString(2), rs.getBoolean(3), rs.getBigDecimal(4)),
                 arranjo(merchants), Date.valueOf(de), Date.valueOf(ate));
     }
