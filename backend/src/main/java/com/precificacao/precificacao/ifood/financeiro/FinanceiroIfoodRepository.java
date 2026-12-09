@@ -40,7 +40,9 @@ public class FinanceiroIfoodRepository {
                         beneficio_outros = EXCLUDED.beneficio_outros, comissao = EXCLUDED.comissao,
                         taxa_pagamento = EXCLUDED.taxa_pagamento, outros = EXCLUDED.outros, saldo = EXCLUDED.saldo,
                         pagamento = EXCLUDED.pagamento, responsavel = EXCLUDED.responsavel,
-                        repasse_previsto = EXCLUDED.repasse_previsto, json = EXCLUDED.json, atualizado_em = now()""",
+                        repasse_previsto = EXCLUDED.repasse_previsto, json = EXCLUDED.json, atualizado_em = now()
+                    WHERE (ifood_fin_venda.status, ifood_fin_venda.saldo, ifood_fin_venda.repasse_previsto)
+                      IS DISTINCT FROM (EXCLUDED.status, EXCLUDED.saldo, EXCLUDED.repasse_previsto)""",
                     merchantId, v.saleId(), v.shortId(), v.criadoEm(), d(v.dia()), v.status(), v.canal(), v.tipoEntrega(),
                     v.itens(), v.taxaEntrega(), v.taxaServico(), v.beneficioIfood(), v.beneficioLoja(),
                     v.beneficioOutros(), v.comissao(), v.taxaPagamento(), v.outros(), v.saldo(), v.pagamento(),
@@ -56,7 +58,7 @@ public class FinanceiroIfoodRepository {
                         periodo_fim, ref_tipo, ref_id, ref_data, impacto, valor, base_calculo, repasse_previsto, pagamento,
                         responsavel, atualizado_em)
                     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, now())
-                    ON CONFLICT (merchant_id, chave) DO UPDATE SET atualizado_em = now()""",
+                    ON CONFLICT (merchant_id, chave) DO NOTHING""",
                     merchantId, e.chave(), e.nome(), e.descricao(), e.gatilho(), e.competencia(), d(e.periodoInicio()),
                     d(e.periodoFim()), e.refTipo(), e.refId(), e.refData(), e.impacto(), e.valor(), e.baseCalculo(),
                     d(e.repassePrevisto()), e.pagamento(), e.responsavel());
