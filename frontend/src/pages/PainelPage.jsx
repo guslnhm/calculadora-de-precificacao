@@ -9,6 +9,7 @@ import ConsultaBase from "../components/painel/ConsultaBase";
 import Food99 from "../components/painel/Food99";
 import FinanceiroIfood from "../components/painel/FinanceiroIfood";
 import Clientes from "../components/painel/Clientes";
+import Ontem from "../components/painel/Ontem";
 import { AbaSuper } from "../components/painel/SeloSuper";
 import SeletorLojas from "../components/painel/SeletorLojas";
 import { baseApi, clientesApi } from "../services/api";
@@ -16,6 +17,7 @@ import { cor, moverPeriodo, PLATAFORMAS, rotuloPeriodo } from "../components/pai
 import useMobile from "../hooks/useMobile";
 
 const ABAS = [
+  { id: "ontem", rotulo: "Ontem" },
   { id: "carteira", rotulo: "Carteira" },
   { id: "loja", rotulo: "Boletim da loja" },
   { id: "lancamentos", rotulo: "Valores do Portal" },
@@ -27,13 +29,13 @@ const ABAS = [
   { id: "clientes", rotulo: "Clientes e lojas" },
 ];
 
-const ABAS_MENTORADO = ["carteira", "loja"];
+const ABAS_MENTORADO = ["ontem", "carteira", "loja"];
 
 export default function PainelPage({ mentorado = false }) {
   const abas = mentorado
     ? ABAS.filter((a) => ABAS_MENTORADO.includes(a.id)).map((a) => (a.id === "carteira" ? { ...a, rotulo: "Minhas lojas" } : a))
     : ABAS;
-  const [aba, setAba] = useState("carteira");
+  const [aba, setAba] = useState("ontem");
   const [tipo, setTipo] = useState("SEMANAL");
   const [inicio, setInicio] = useState(null); // null = último período fechado
   const [plataforma, setPlataforma] = useState("TODAS");
@@ -153,7 +155,7 @@ export default function PainelPage({ mentorado = false }) {
             {mentorado ? "Resultados da sua operação · atualizado todo dia com os números de ontem" : "Resultados das lojas · iFood (Analytics, D-1) + 99Food (API) + histórico do BI"}
           </div>
         </div>
-        {aba !== "coleta" && aba !== "sql" && aba !== "99food" && aba !== "clientes" && aba !== "super" && (
+        {aba !== "ontem" && aba !== "coleta" && aba !== "sql" && aba !== "99food" && aba !== "clientes" && aba !== "super" && (
           <div style={mobile ? filtrosMobile : { marginLeft: "auto", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
             {aba !== "lancamentos" && (
               <div style={{ display: "flex", border: `1px solid ${cor.bordaCampo}`, borderRadius: 8, overflow: "hidden", flex: mobile ? "1 1 auto" : undefined }} title="Plataforma">
@@ -205,6 +207,7 @@ export default function PainelPage({ mentorado = false }) {
       {erro && <div style={{ color: cor.ruim, fontSize: 13 }}>{erro}</div>}
       {carregando && <div style={{ color: cor.textoSuave, fontSize: 13 }}>Carregando...</div>}
 
+      {aba === "ontem" && <Ontem mobile={mobile} mentorado={mentorado} />}
       {aba === "carteira" && <Carteira dados={carteira} onAbrirLoja={abrirLoja} mobile={mobile}
                                        clientes={clientes} clienteId={clienteId} onCliente={setClienteId} />}
       {aba === "loja" && (lojaChave

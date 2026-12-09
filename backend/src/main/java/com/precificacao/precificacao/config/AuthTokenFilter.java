@@ -62,10 +62,11 @@ public class AuthTokenFilter extends OncePerRequestFilter {
         String path = caminho(req);
         String metodo = req.getMethod();
         if ("GET".equals(metodo)) {
-            if (path.equals("/painel/carteira") || path.equals("/auth/eu")) {
+            if (path.equals("/painel/carteira") || path.equals("/painel/dia/carteira") || path.equals("/auth/eu")) {
                 return true;
             }
-            if (path.equals("/painel/loja") || path.equals("/painel/custos") || path.equals("/painel/super")) {
+            if (path.equals("/painel/loja") || path.equals("/painel/custos") || path.equals("/painel/super")
+                    || path.equals("/painel/dia")) {
                 // uma loja ou várias somadas ("a,b"): todas precisam ser do mentorado
                 java.util.List<String> chaves = com.precificacao.precificacao.painel.PainelService
                         .chavesDoGrupo(req.getParameter("chave"));

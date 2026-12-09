@@ -231,4 +231,62 @@ public class FinanceiroIfoodRepository {
                 Integer.class, Date.valueOf(dia));
         return n == null ? 0 : n;
     }
+
+    /**
+     * Fechamento de um dia de uma loja pelas vendas da API Sales (mesmas regras dos destaques): bruto = itens, mais a
+     * taxa de entrega quando a entrega não é do iFood; repasse = saldo, mais o que o cliente pagou direto à loja;
+     * cancelada com saldo positivo entra só no repasse.
+     */
+    public record FechamentoDia(String merchantId, LocalDate dia, int pedidos, int comValor, BigDecimal bruto,
+                                BigDecimal descontoLoja, BigDecimal comissao, BigDecimal taxaPagamento,
+                                BigDecimal repasse) {
+    }
+
+    public List<FechamentoDia> fechamentos(LocalDate de, LocalDate ate, java.util.Collection<String> merchants) {
+        String filtro = merchants == null ? "" : " AND merchant_id IN ("
+                + String.join(",", java.util.Collections.nCopies(Math.max(1, merchants.size()), "?")) + ")";
+        List<Object> args = new java.util.ArrayList<>(List.of(Date.valueOf(de), Date.valueOf(ate)));
+        if (merchants != null) {
+            args.addAll(merchants.isEmpty() ? List.of("-") : merchants);
+        }
+        return jdbc.query("""
+                SELECT merchant_id, dia,
+                  count(*) FILTER (WHERE status <> 'CANCELLED') pedidos,
+                  count(*) FILTER (WHERE status <> 'CANCELLED' AND saldo IS NOT NULL AND itens IS NOT NULL) com_valor,
+                  COALESCE(sum(itens + CASE WHEN tipo_entrega LIKE 'FULL_SERVICE%' THEN 0 ELSE COALESCE(taxa_entrega, 0) END)
+                    FILTER (WHERE status <> 'CANCELLED' AND saldo IS NOT NULL AND itens IS NOT NULL), 0) bruto,
+                  COALESCE(sum(beneficio_loja) FILTER (WHERE status <> 'CANCELLED' AND saldo IS NOT NULL), 0) desconto,
+                  COALESCE(sum(comissao) FILTER (WHERE status <> 'CANCELLED' AND saldo IS NOT NULL), 0) comissao,
+                  COALESCE(sum(taxa_pagamento) FILTER (WHERE status <> 'CANCELLED' AND saldo IS NOT NULL), 0) taxa_pag,
+                  COALESCE(sum(CASE
+                    WHEN status = 'CANCELLED' THEN GREATEST(COALESCE(saldo, 0), 0)
+                    WHEN saldo IS NULL OR itens IS NULL THEN 0
+                    ELSE saldo + CASE WHEN COALESCE(pagamento, '') LIKE '%OFFLINE%' AND COALESCE(responsavel, '') LIKE '%MERCHANT%'
+                      THEN GREATEST(itens + COALESCE(taxa_entrega, 0) + abs(COALESCE(taxa_servico, 0))
+                        - COALESCE(beneficio_ifood, 0) - COALESCE(beneficio_loja, 0) - COALESCE(beneficio_outros, 0), 0)
+                      ELSE 0 END
+                  END), 0) repasse
+                FROM ifood_fin_venda WHERE dia BETWEEN ? AND ?""" + filtro + " GROUP BY merchant_id, dia",
+                (rs, i) -> new FechamentoDia(rs.getString(1), rs.getDate(2).toLocalDate(), rs.getInt(3), rs.getInt(4),
+                        rs.getBigDecimal(5), rs.getBigDecimal(6), rs.getBigDecimal(7), rs.getBigDecimal(8),
+                        rs.getBigDecimal(9)),
+                args.toArray());
+    }
+
+    /** Vendas concluídas por hora (no fuso dado) das lojas no dia. */
+    public Map<Integer, Integer> pedidosPorHora(java.util.Collection<String> merchants, LocalDate dia, String zona) {
+        Map<Integer, Integer> out = new java.util.TreeMap<>();
+        if (merchants.isEmpty()) {
+            return out;
+        }
+        List<Object> args = new java.util.ArrayList<>(List.of(zona, Date.valueOf(dia)));
+        args.addAll(merchants);
+        jdbc.query("SELECT extract(hour FROM criado_em AT TIME ZONE ?)::int h, count(*) FROM ifood_fin_venda"
+                + " WHERE dia = ? AND status = 'CONCLUDED' AND merchant_id IN ("
+                + String.join(",", java.util.Collections.nCopies(merchants.size(), "?")) + ") GROUP BY 1",
+                rs -> {
+                    out.put(rs.getInt(1), rs.getInt(2));
+                }, args.toArray());
+        return out;
+    }
 }
