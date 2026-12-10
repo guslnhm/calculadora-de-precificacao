@@ -68,7 +68,6 @@ public class MonitorService {
     private final Map<Chave, OffsetDateTime> ruimDesde = new HashMap<>();
     private final Map<String, Integer> falhas = new HashMap<>();
     private final Set<String> falhaAvisada = new HashSet<>();
-    private final Set<String> semGrupoAvisadas = new HashSet<>();
     private boolean falhaGeralAvisada = false;
     private OffsetDateTime lojasAtualizadasEm = null;
     private OffsetDateTime conferidoPor403Em = null;
@@ -124,18 +123,6 @@ public class MonitorService {
         lojasAtualizadasEm = agora;
         esquecerRemovidas(new HashSet<>(merchantIds), agora);
         log.info("{} lojas vinculadas ao aplicativo", merchantIds.size());
-
-        List<Grupo> todos = grupos.listar(true);
-        boolean algumCobreTodas = todos.stream().anyMatch(Grupo::todasLojas);
-        Set<String> mapeadas = todos.stream().flatMap(g -> g.lojas().stream()).collect(Collectors.toSet());
-        List<String> semGrupo = algumCobreTodas ? List.of() : merchantIds.stream()
-                .filter(m -> !mapeadas.contains(m) && !semGrupoAvisadas.contains(m)).toList();
-        if (!semGrupo.isEmpty()) {
-            semGrupoAvisadas.addAll(semGrupo);
-            String lista = semGrupo.stream().map(m -> "• " + nomes.getOrDefault(m, m) + " (" + m + ")")
-                    .collect(Collectors.joining("\n"));
-            enviarAdmin("🗺️ *Lojas sem grupo no mapa*\nOs alertas destas lojas vão para este grupo até serem mapeadas:\n\n" + lista);
-        }
     }
 
     // ------------------------------------------------------------- ciclo
