@@ -75,6 +75,26 @@ public class FinanceiroIfoodService {
      * páginas. Por isso só os últimos dias da janela buscam as vendas; custos e repasse saem dos lançamentos.
      */
     static final int DIAS_VENDAS = 3;
+    /** Antes da janela, volta até tantos dias para rebuscar os dias com vendas ainda sem valores. */
+    static final int DIAS_REBUSCA = 45;
+
+    /** Faixas de busca da API Sales: dias soltos com venda incompleta (juntando os seguidos) e a janela de sempre. */
+    static List<LocalDate[]> faixasVendas(List<LocalDate> incompletos, LocalDate de, LocalDate ate) {
+        List<LocalDate[]> out = new ArrayList<>();
+        for (LocalDate d : incompletos) {
+            if (!d.isBefore(de)) {
+                continue;
+            }
+            LocalDate[] ult = out.isEmpty() ? null : out.get(out.size() - 1);
+            if (ult != null && ult[1].plusDays(1).equals(d)) {
+                ult[1] = d;
+            } else {
+                out.add(new LocalDate[]{d, d});
+            }
+        }
+        out.add(new LocalDate[]{de, ate});
+        return out;
+    }
 
     /** Coleta tudo de todas as lojas que autorizaram o app (só uma coleta por vez). */
     public List<Resultado> coletar(LocalDate de, LocalDate ate) {
@@ -103,10 +123,15 @@ public class FinanceiroIfoodService {
             int nv = 0, ne = 0;
             LocalDate deVendas = !cli.homologacao() && ate.minusDays(DIAS_VENDAS - 1L).isAfter(de)
                     ? ate.minusDays(DIAS_VENDAS - 1L) : de;   // no teste a base é pequena: busca tudo
-            for (JsonNode p : comVendas ? cli.vendas(m, deVendas, ate) : List.<JsonNode>of()) {
-                List<LeitorFinanceiro.Venda> v = LeitorFinanceiro.vendas(p);
-                repo.salvarVendas(m, v);
-                nv += v.size();
+            if (comVendas) {
+                for (LocalDate[] faixa : faixasVendas(repo.diasIncompletos(m, deVendas.minusDays(DIAS_REBUSCA), deVendas.minusDays(1)),
+                        deVendas, ate)) {
+                    for (JsonNode p : cli.vendas(m, faixa[0], faixa[1])) {
+                        List<LeitorFinanceiro.Venda> v = LeitorFinanceiro.vendas(p);
+                        repo.salvarVendas(m, v);
+                        nv += v.size();
+                    }
+                }
             }
             for (JsonNode p : cli.eventos(m, de, ate)) {
                 List<LeitorFinanceiro.Evento> e = LeitorFinanceiro.eventos(p);
