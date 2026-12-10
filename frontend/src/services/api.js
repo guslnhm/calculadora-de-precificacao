@@ -594,6 +594,18 @@ export const avaliacoesApi = {
   detalhe: (merchantId, reviewId) => requisicao("GET", `/ifood/avaliacoes/${merchantId}/${reviewId}`),
   responder: (merchantId, reviewId, texto) =>
     requisicao("POST", `/ifood/avaliacoes/${merchantId}/${reviewId}/resposta`, { texto }),
+  /** Cenários da homologação: devolve status e corpo como vieram, mesmo em erro. */
+  testar: async (metodo, caminho, dados) => {
+    const r = await fetch(`${API_BASE_URL}/ifood/avaliacoes/${caminho}`, {
+      method: metodo,
+      headers: getHeaders(),
+      ...(dados !== undefined ? { body: JSON.stringify(dados) } : {}),
+    });
+    const texto = await r.text();
+    let body = texto;
+    try { body = texto ? JSON.parse(texto) : null; } catch { /* texto puro */ }
+    return { status: r.status, body };
+  },
 };
 
 export const superApi = {
