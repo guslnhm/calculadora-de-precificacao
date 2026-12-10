@@ -26,10 +26,24 @@ public class SeloSuperController {
 
     private final SeloSuperService service;
     private final AvaliacoesColeta avaliacoes;
+    private final com.precificacao.precificacao.painel.selosuper.CalibracaoCancelamentos calibracao;
 
-    public SeloSuperController(SeloSuperService service, AvaliacoesColeta avaliacoes) {
+    public SeloSuperController(SeloSuperService service, AvaliacoesColeta avaliacoes,
+                               com.precificacao.precificacao.painel.selosuper.CalibracaoCancelamentos calibracao) {
         this.service = service;
         this.avaliacoes = avaliacoes;
+        this.calibracao = calibracao;
+    }
+
+    /** Cancelamentos: relatório (origem/motivo) x API Sales (código/reembolso) das mesmas vendas. Equipe. */
+    @GetMapping("/calibrar-cancelamentos")
+    public Map<String, Object> calibrar(HttpServletRequest http,
+                                        @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso =
+                                                org.springframework.format.annotation.DateTimeFormat.ISO.DATE) LocalDate de,
+                                        @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso =
+                                                org.springframework.format.annotation.DateTimeFormat.ISO.DATE) LocalDate ate) {
+        IfoodFinanceiroController.exigirEquipe(http);
+        return calibracao.calibrar(de, ate);
     }
 
     /** Uma loja. O mentorado só vê as dele (conferido no AuthTokenFilter). */

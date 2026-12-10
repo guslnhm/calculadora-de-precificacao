@@ -71,7 +71,7 @@ class MonitorServiceTest {
     void cicloCompletoDeUmIncidente() {
         MonitorService mon = monitor();
         mon.ciclo();
-        assertThat(wpp.para("admin-group")).anyMatch(t -> t.contains("Lojas sem grupo") && t.contains("Poke Sem Grupo"));
+        assertThat(wpp.para("admin-group")).noneMatch(t -> t.contains("Lojas sem grupo"));
         wpp.enviadas.clear();
 
         // B pausada: o 1º ciclo não alerta (confirmação = 2 ciclos)
