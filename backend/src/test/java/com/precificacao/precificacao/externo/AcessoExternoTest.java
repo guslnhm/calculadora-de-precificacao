@@ -58,6 +58,7 @@ public class AcessoExternoTest {
         }
         jdbc.update("DELETE FROM painel_dia WHERE merchant_id LIKE 'ext-%'");
         jdbc.update("DELETE FROM painel_short_id WHERE merchant_id LIKE 'ext-%'");
+        jdbc.update("DELETE FROM ifood_fin_venda WHERE merchant_id LIKE 'ext-%'");
         jdbc.update("DELETE FROM ifood_merchant WHERE merchant_id LIKE 'ext-%'");
         jdbc.update("INSERT INTO ifood_merchant (merchant_id, nome, ativo) VALUES (?, 'Loja \"A\"', TRUE), (?, 'Loja B', TRUE)", A, B);
         for (String m : List.of(A, B)) {
@@ -169,5 +170,29 @@ public class AcessoExternoTest {
         chamar(post("/acessos/externo"), admin, Map.of("nome", "X", "lojas", List.of()), 400);
         chamar(post("/acessos/externo"), admin, Map.of("nome", "X", "lojas", List.of("nao-existe")), 400);
         chamar(get("/externo/vendas?de=2026-11-25&ate=2026-11-01"), "Bearer " + nova, null, 400);
+    }
+
+    @Test
+    void itensEFreteVemDaApiFinanceiraSemRelatorio() throws Exception {
+        // loja B não tem relatório; as vendas da API Financeira bastam
+        jdbc.update("""
+                INSERT INTO ifood_fin_venda (merchant_id, sale_id, dia, status, itens, taxa_entrega, beneficio_loja, saldo)
+                VALUES (?, 's1', '2026-11-24', 'CONCLUDED', 100.00, 8.00, -10.00, 80.00),
+                       (?, 's2', '2026-11-24', 'CONCLUDED', 50.00, 0.00, 0, 40.00),
+                       (?, 's3', '2026-11-24', 'CANCELLED', 30.00, 5.00, 0, 25.00),
+                       (?, 's4', '2026-11-24', 'CANCELLED', 20.00, 5.00, 0, 0)""", B, B, B, B);
+        String chave = chamar(post("/acessos/externo"), admin, Map.of("nome", "BI", "lojas", List.of(A, B)), 200)
+                .get("chave").asText();
+        JsonNode v = chamar(get("/externo/vendas?de=2026-11-24&ate=2026-11-24&loja=" + B), "Bearer " + chave, null, 200)
+                .get("vendas");
+        assertThat(v).hasSize(1);
+        assertThat(v.get(0).get("valorItens").decimalValue()).isEqualByComparingTo("150.00");
+        assertThat(v.get(0).get("taxaEntrega").decimalValue()).isEqualByComparingTo("8.00");
+        assertThat(v.get(0).get("canceladosPagos").asInt()).isEqualTo(1);
+        assertThat(v.get(0).get("valorItensCanceladosPagos").decimalValue()).isEqualByComparingTo("30.00");
+        // loja A segue com o relatório, porque a API não tem vendas dela nesse dia
+        JsonNode a = chamar(get("/externo/vendas?de=2026-11-24&ate=2026-11-24&loja=" + A), "Bearer " + chave, null, 200)
+                .get("vendas");
+        assertThat(a.get(0).get("valorItens").decimalValue()).isEqualByComparingTo("2380.75");
     }
 }
