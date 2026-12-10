@@ -33,9 +33,12 @@ import java.util.Map;
 public class IfoodFinanceiroController {
 
     private final FinanceiroIfoodService service;
+    private final com.precificacao.precificacao.ifood.financeiro.FinanceiroIfoodRepository repo;
 
-    public IfoodFinanceiroController(FinanceiroIfoodService service) {
+    public IfoodFinanceiroController(FinanceiroIfoodService service,
+                                     com.precificacao.precificacao.ifood.financeiro.FinanceiroIfoodRepository repo) {
         this.service = service;
+        this.repo = repo;
     }
 
     static void exigirEquipe(HttpServletRequest http) {
@@ -73,6 +76,14 @@ public class IfoodFinanceiroController {
         t.setDaemon(true);
         t.start();
         return Map.of("iniciada", true);
+    }
+
+    /** Venda como a API Sales devolveu (equipe; para conferir campos que ainda não usamos). */
+    @GetMapping(value = "/venda", produces = "application/json")
+    public String venda(HttpServletRequest http, @RequestParam String merchantId, @RequestParam String saleId) {
+        exigirEquipe(http);
+        return repo.jsonVenda(merchantId, saleId)
+                .orElseThrow(() -> new AcessoException(org.springframework.http.HttpStatus.NOT_FOUND, "Venda não encontrada"));
     }
 
     @GetMapping("/resumo")

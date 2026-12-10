@@ -50,6 +50,12 @@ public class FinanceiroIfoodRepository {
         }
     }
 
+    /** JSON da venda como a API Sales devolveu (para conferir campos). */
+    public java.util.Optional<String> jsonVenda(String merchantId, String saleId) {
+        return jdbc.queryForList("SELECT json FROM ifood_fin_venda WHERE merchant_id = ? AND sale_id = ?", String.class,
+                merchantId, saleId).stream().findFirst();
+    }
+
     /** Dias (de .. ate) com venda ainda sem valores (a API Sales não tinha os valores quando foi buscada). */
     public List<LocalDate> diasIncompletos(String merchantId, LocalDate de, LocalDate ate) {
         return jdbc.queryForList("SELECT DISTINCT dia FROM ifood_fin_venda WHERE merchant_id = ? AND dia BETWEEN ? AND ?"
