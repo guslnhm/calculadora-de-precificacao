@@ -111,4 +111,27 @@ class LeitorFinanceiroTest {
         assertThat(r.linhas()).isEqualTo(3);
         assertThat(r.totalComImpacto()).isEqualByComparingTo("43.61");
     }
+
+    @Test
+    void vendaSemValoresAindaFicaVazia() throws Exception {
+        JsonNode r = ler("{'sales':[{'id':'s9','shortId':'2787','createdAt':'2026-12-03T15:10:04Z','currentStatus':'CONCLUDED'}]}");
+        LeitorFinanceiro.Venda v = LeitorFinanceiro.vendas(r).get(0);
+        assertThat(v.itens()).isNull();
+        assertThat(v.taxaEntrega()).isNull();
+        assertThat(v.saldo()).isNull();
+        assertThat(v.dia()).isEqualTo(LocalDate.parse("2026-12-03"));
+    }
+
+    @Test
+    void rebuscaDiasIncompletosJuntandoOsSeguidos() {
+        LocalDate d = LocalDate.parse("2026-12-07");
+        List<LocalDate[]> f = FinanceiroIfoodService.faixasVendas(
+                List.of(LocalDate.parse("2026-12-01"), LocalDate.parse("2026-12-02"), LocalDate.parse("2026-12-04")), d,
+                LocalDate.parse("2026-12-09"));
+        assertThat(f).hasSize(3);
+        assertThat(f.get(0)).containsExactly(LocalDate.parse("2026-12-01"), LocalDate.parse("2026-12-02"));
+        assertThat(f.get(1)).containsExactly(LocalDate.parse("2026-12-04"), LocalDate.parse("2026-12-04"));
+        assertThat(f.get(2)).containsExactly(d, LocalDate.parse("2026-12-09"));
+        assertThat(FinanceiroIfoodService.faixasVendas(List.of(), d, d)).hasSize(1);
+    }
 }

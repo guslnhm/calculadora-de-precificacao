@@ -41,13 +41,20 @@ public class FinanceiroIfoodRepository {
                         taxa_pagamento = EXCLUDED.taxa_pagamento, outros = EXCLUDED.outros, saldo = EXCLUDED.saldo,
                         pagamento = EXCLUDED.pagamento, responsavel = EXCLUDED.responsavel,
                         repasse_previsto = EXCLUDED.repasse_previsto, json = EXCLUDED.json, atualizado_em = now()
-                    WHERE (ifood_fin_venda.status, ifood_fin_venda.saldo, ifood_fin_venda.repasse_previsto)
-                      IS DISTINCT FROM (EXCLUDED.status, EXCLUDED.saldo, EXCLUDED.repasse_previsto)""",
+                    WHERE (ifood_fin_venda.status, ifood_fin_venda.itens, ifood_fin_venda.saldo, ifood_fin_venda.repasse_previsto)
+                      IS DISTINCT FROM (EXCLUDED.status, EXCLUDED.itens, EXCLUDED.saldo, EXCLUDED.repasse_previsto)""",
                     merchantId, v.saleId(), v.shortId(), v.criadoEm(), d(v.dia()), v.status(), v.canal(), v.tipoEntrega(),
                     v.itens(), v.taxaEntrega(), v.taxaServico(), v.beneficioIfood(), v.beneficioLoja(),
                     v.beneficioOutros(), v.comissao(), v.taxaPagamento(), v.outros(), v.saldo(), v.pagamento(),
                     v.responsavel(), d(v.repassePrevisto()), v.json());
         }
+    }
+
+    /** Dias (de .. ate) com venda ainda sem valores (a API Sales não tinha os valores quando foi buscada). */
+    public List<LocalDate> diasIncompletos(String merchantId, LocalDate de, LocalDate ate) {
+        return jdbc.queryForList("SELECT DISTINCT dia FROM ifood_fin_venda WHERE merchant_id = ? AND dia BETWEEN ? AND ?"
+                + " AND (itens IS NULL OR saldo IS NULL) ORDER BY dia", Date.class, merchantId, Date.valueOf(de), Date.valueOf(ate))
+                .stream().map(Date::toLocalDate).toList();
     }
 
     /** Dias de detalhe guardados lançamento a lançamento; antes disso, só as somas por dia. */
@@ -328,7 +335,8 @@ public class FinanceiroIfoodRepository {
 
     /** Vendas concluídas do dia já coletadas da API Sales (todas as lojas). */
     public int vendasConcluidas(LocalDate dia) {
-        Integer n = jdbc.queryForObject("SELECT count(*) FROM ifood_fin_venda WHERE dia = ? AND status = 'CONCLUDED'",
+        Integer n = jdbc.queryForObject("SELECT count(*) FROM ifood_fin_venda WHERE dia = ? AND status = 'CONCLUDED'"
+                        + " AND itens IS NOT NULL",
                 Integer.class, Date.valueOf(dia));
         return n == null ? 0 : n;
     }

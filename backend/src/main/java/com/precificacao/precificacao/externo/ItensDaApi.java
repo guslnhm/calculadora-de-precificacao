@@ -41,6 +41,7 @@ public class ItensDaApi {
         int cancelados;
         BigDecimal gmvCancelados = BigDecimal.ZERO;
         final List<Pedido> pedidos = new ArrayList<>();
+        boolean incompleta;
     }
 
     public Map<String, Valores> buscar(Collection<String> merchants, LocalDate de, LocalDate ate) {
@@ -54,7 +55,7 @@ public class ItensDaApi {
         try {
             jdbc.query("""
                     SELECT merchant_id, dia, status = 'CANCELLED' AS cancelado, COALESCE(itens, 0), COALESCE(taxa_entrega, 0),
-                           COALESCE(beneficio_loja, 0), saldo
+                           COALESCE(beneficio_loja, 0), saldo, itens IS NULL AS sem_valores
                     FROM ifood_fin_venda
                     WHERE dia BETWEEN ? AND ? AND merchant_id IN (%s)"""
                     .formatted(String.join(",", Collections.nCopies(merchants.size(), "?"))), rs -> {
@@ -64,6 +65,9 @@ public class ItensDaApi {
                 BigDecimal taxa = rs.getBigDecimal(5);
                 BigDecimal desconto = rs.getBigDecimal(6).abs();
                 BigDecimal saldo = rs.getBigDecimal(7);
+                if (rs.getBoolean(8) && !rs.getBoolean(3)) {
+                    s.incompleta = true;
+                }
                 if (rs.getBoolean(3)) {
                     s.cancelados++;
                     s.gmvCancelados = s.gmvCancelados.add(itens).add(taxa).subtract(desconto);
@@ -82,6 +86,8 @@ public class ItensDaApi {
             log.warn("Acesso externo: não consegui ler as vendas da API Financeira: {}", e.getMessage());
             return out;
         }
+        // dia com venda ainda sem valores: melhor vazio (o BI espera) do que um total pela metade
+        somas.entrySet().removeIf(e -> e.getValue().incompleta);
         somas.forEach((k, s) -> out.put(k, new Valores(s.itens, s.taxa, s.canceladosPagos, s.itensCanceladosPagos,
                 s.cancelados, s.gmvCancelados, List.copyOf(s.pedidos))));
         return out;

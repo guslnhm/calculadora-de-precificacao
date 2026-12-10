@@ -39,6 +39,9 @@ public final class LeitorFinanceiro {
         for (JsonNode s : resp.path("sales")) {
             OffsetDateTime criado = data(s.path("createdAt"));
             JsonNode g = s.path("saleGrossValue");
+            // logo depois do pedido a API Sales ainda não tem os valores (sem saleGrossValue): a venda fica com itens
+            // e saldo vazios e é buscada de novo nos dias seguintes, até vir completa
+            boolean completa = g.isObject() && g.has("bag");
             BigDecimal ifood = BigDecimal.ZERO, loja = BigDecimal.ZERO, outros = BigDecimal.ZERO;
             for (JsonNode b : s.path("benefits").path("benefits")) {
                 for (JsonNode sp : b.path("sponsorships")) {
@@ -85,9 +88,10 @@ public final class LeitorFinanceiro {
                     criado == null ? null : criado.atZoneSameInstant(SP).toLocalDate(),
                     texto(s.path("currentStatus")), texto(s.path("salesChannel")),
                     texto(dp.path("deliveryProduct")),
-                    num(g.path("bag")), num(g.path("deliveryFee")), num(g.path("serviceFee")),
+                    completa ? num(g.path("bag")) : null, completa ? num(g.path("deliveryFee")) : null,
+                    completa ? num(g.path("serviceFee")) : null,
                     ifood, loja, outros, comissao, taxaPag, resto,
-                    num(s.path("billingSummary").path("saleBalance")),
+                    numOuNulo(s.path("billingSummary").path("saleBalance")),
                     String.join(", ", metodos), String.join(", ", resp2), previsto, s.toString()));
         }
         return out;
