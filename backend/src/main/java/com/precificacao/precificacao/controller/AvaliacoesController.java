@@ -68,12 +68,14 @@ public class AvaliacoesController {
                            @RequestParam(defaultValue = "1") int pagina,
                            @RequestParam(defaultValue = "20") int tamanho,
                            @RequestParam(required = false) String de,
-                           @RequestParam(required = false) String ate) {
+                           @RequestParam(required = false) String ate,
+                           @RequestParam(defaultValue = "false") boolean teste) {
         exigir(http);
-        if (tamanho > AvaliacoesApp.MAX_PAGINA) {
+        boolean livre = teste(teste);
+        if (!livre && tamanho > AvaliacoesApp.MAX_PAGINA) {
             throw AcessoException.invalido("No máximo " + AvaliacoesApp.MAX_PAGINA + " avaliações por página");
         }
-        return app.listar(uuid(merchantId), pagina, tamanho, data(de), data(ate));
+        return app.listar(uuid(merchantId), pagina, tamanho, data(de), data(ate), livre);
     }
 
     @GetMapping("/{merchantId}/{reviewId}")
@@ -84,13 +86,25 @@ public class AvaliacoesController {
 
     @PostMapping("/{merchantId}/{reviewId}/resposta")
     public JsonNode responder(HttpServletRequest http, @PathVariable String merchantId, @PathVariable String reviewId,
-                              @RequestBody PedidoResposta req) {
+                              @RequestBody PedidoResposta req,
+                              @RequestParam(defaultValue = "false") boolean teste) {
         exigir(http);
         String texto = req == null || req.texto() == null ? "" : req.texto().strip();
-        if (texto.length() < MIN_RESPOSTA || texto.length() > MAX_RESPOSTA) {
+        if (!teste(teste) && (texto.length() < MIN_RESPOSTA || texto.length() > MAX_RESPOSTA)) {
             throw AcessoException.invalido("A resposta precisa ter de " + MIN_RESPOSTA + " a " + MAX_RESPOSTA + " caracteres");
         }
         return app.responder(uuid(merchantId), uuid(reviewId), texto);
+    }
+
+    /**
+     * Cenários da homologação (página acima do limite, texto inválido): só com o app em homologação a chamada vai
+     * ao iFood sem as travas da tela, para a recusa aparecer nos logs do Developer Portal.
+     */
+    private boolean teste(boolean pedido) {
+        if (pedido && !app.homologacao()) {
+            throw AcessoException.invalido("Modo de teste só existe com o app em homologação");
+        }
+        return pedido;
     }
 
     private void exigir(HttpServletRequest http) {
@@ -133,6 +147,7 @@ public class AvaliacoesController {
         out.put("erro", "IFOOD");
         out.put("status", st);
         out.put("mensagem", mensagem(st, e.getCorpo()));
+        out.put("corpo", e.getCorpo());
         return ResponseEntity.status(status).body(out);
     }
 

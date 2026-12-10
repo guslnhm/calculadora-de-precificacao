@@ -17,14 +17,14 @@ import java.util.Map;
  * Módulo Review (avaliações) do iFood, com o app próprio (IFOOD_REV_CLIENT_ID / IFOOD_REV_CLIENT_SECRET).
  * Enquanto não homologado, IFOOD_REV_HOMOLOGACAO=true (padrão) manda x-request-homologation: true.
  *
- * Endpoints (v2): listagem paginada (pageSize ≤ 50, datas ISO 8601 em UTC), detalhe, resposta (10 a 300 caracteres,
+ * Endpoints (v2): listagem paginada (pageSize ≤ 100, datas ISO 8601 em UTC), detalhe, resposta (10 a 300 caracteres,
  * só com status NOT_REPLIED) e sumário (score, totalReviewsCount, validReviewsCount = últimos 3 meses).
  */
 @Component
 public class AvaliacoesApp {
 
     public static final String BASE = "/review/v2.0/merchants/";
-    public static final int MAX_PAGINA = 50;
+    public static final int MAX_PAGINA = 100;
 
     private final IfoodHttp http;
     private final boolean configurado;
@@ -83,9 +83,14 @@ public class AvaliacoesApp {
     }
 
     public JsonNode listar(String merchantId, int pagina, int tamanho, String de, String ate) {
+        return listar(merchantId, pagina, tamanho, de, ate, false);
+    }
+
+    /** livre: manda o pageSize como veio (teste de limite na homologação). */
+    public JsonNode listar(String merchantId, int pagina, int tamanho, String de, String ate, boolean livre) {
         Map<String, Object> q = new LinkedHashMap<>();
         q.put("page", Math.max(1, pagina));
-        q.put("pageSize", Math.min(MAX_PAGINA, Math.max(1, tamanho)));
+        q.put("pageSize", livre ? tamanho : Math.min(MAX_PAGINA, Math.max(1, tamanho)));
         q.put("addCount", true);
         if (de != null && !de.isBlank()) {
             q.put("dateFrom", de);

@@ -8,7 +8,7 @@ import useMobile from "../hooks/useMobile";
 const POLITICA = "https://comunidade.ifood.com.br/t/conheca-nossa-politica-de-avaliacoes-de-pedidos/87541";
 const MIN = 10;
 const MAX = 300;
-const POR_PAGINA = 10;
+const TAMANHOS = [10, 20, 50, 100];
 const PRAZO_DIAS = 5;
 
 const STATUS = {
@@ -148,6 +148,7 @@ function Avaliacao({ merchantId, a, onAtualizar }) {
           <span style={{ fontSize: 12, color: cor.textoSuave }}>pedido #{dados.order?.shortId || a.order?.shortId}</span>
         )}
         {dados.customerName && <span style={{ fontSize: 12, color: cor.textoSuave }}>· {dados.customerName}</span>}
+        {detalhe && <span style={{ fontSize: 11, color: cor.textoSuave, fontFamily: "monospace" }}>id {a.id}</span>}
         {p && (
           <span style={{ marginLeft: "auto", fontSize: 12, fontWeight: 600, color: p.horas <= 24 ? cor.ruim : cor.textoSuave }}>
             {p.horas > 0 ? `responder até ${dataHora(p.fim)} (${p.horas < 48 ? `${p.horas} h` : `${Math.floor(p.horas / 24)} dias`})` : "prazo de resposta encerrado"}
@@ -195,6 +196,121 @@ function Avaliacao({ merchantId, a, onAtualizar }) {
   );
 }
 
+function Relogio() {
+  const [agora, setAgora] = useState(new Date());
+  useEffect(() => {
+    const t = setInterval(() => setAgora(new Date()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  return <b style={{ color: cor.texto }}>{agora.toLocaleString("pt-BR")}</b>;
+}
+
+function Retorno({ r }) {
+  if (!r) return null;
+  const ok = r.status >= 200 && r.status < 300;
+  return (
+    <div style={{ display: "grid", gap: 4 }}>
+      <div style={{ fontSize: 12 }}>
+        <b style={{ color: ok ? cor.verde : cor.ruim }}>HTTP {r.status}</b>
+        <span style={{ color: cor.textoSuave }}> · {r.em.toLocaleString("pt-BR")} · {r.pedido}</span>
+      </div>
+      <pre style={{ margin: 0, fontSize: 11, maxHeight: 260, overflow: "auto", background: "#0f172a", color: "#e2e8f0",
+                    padding: 10, borderRadius: 8, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
+        {typeof r.body === "string" ? r.body : JSON.stringify(r.body, null, 2)}
+      </pre>
+    </div>
+  );
+}
+
+/** Painel dos cenários do checklist de homologação (só aparece com o app em homologação). */
+function TestesHomologacao({ loja, reviews }) {
+  const [tamanho, setTamanho] = useState(100);
+  const [idDetalhe, setIdDetalhe] = useState("");
+  const [idResposta, setIdResposta] = useState("");
+  const [texto, setTexto] = useState("");
+  const [ret, setRet] = useState({});
+  const [rodando, setRodando] = useState("");
+
+  async function rodar(chave, pedido, metodo, caminho, dados) {
+    setRodando(chave);
+    try {
+      const r = await avaliacoesApi.testar(metodo, caminho, dados);
+      setRet((x) => ({ ...x, [chave]: { ...r, em: new Date(), pedido } }));
+    } catch (e) {
+      setRet((x) => ({ ...x, [chave]: { status: 0, body: e.message, em: new Date(), pedido } }));
+    } finally {
+      setRodando("");
+    }
+  }
+
+  const fimHoje = `${isoDia(new Date())}T23:59:59Z`;
+  const sub = { fontSize: 13, fontWeight: 700 };
+  const linha = { display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" };
+  const opcoes = reviews.map((a) => (
+    <option key={a.id} value={a.id}>{a.status} · {a.score ?? "—"}★ · {(a.comment || "sem comentário").slice(0, 40)} · {a.id.slice(0, 8)}</option>
+  ));
+
+  return (
+    <div style={{ ...caixa, display: "grid", gap: 14, borderColor: "#D69A0B" }}>
+      <div style={{ fontSize: 14, fontWeight: 700 }}>Testes de homologação (Review)</div>
+      <div style={{ fontSize: 12, color: cor.textoSuave }}>
+        Cada botão chama o iFood direto, sem as travas da tela, e mostra o status e a resposta como vieram.
+      </div>
+
+      <div style={{ display: "grid", gap: 6 }}>
+        <div style={sub}>Cenário 1 · Limite de página</div>
+        <div style={linha}>
+          <label style={{ fontSize: 12 }}>pageSize <input type="number" min={1} value={tamanho} onChange={(e) => setTamanho(Number(e.target.value))} style={{ ...campo, width: 90 }} /></label>
+          <button type="button" style={botao} disabled={!loja || rodando === "lista"}
+                  onClick={() => rodar("lista", `GET reviews?page=1&pageSize=${tamanho}`, "GET",
+                    `${loja}?pagina=1&tamanho=${tamanho}&ate=${encodeURIComponent(fimHoje)}&teste=true`)}>
+            Listar com pageSize {tamanho}
+          </button>
+          <button type="button" style={{ ...campo, cursor: "pointer" }} onClick={() => setTamanho(101)}>usar 101 (acima do limite)</button>
+        </div>
+        <Retorno r={ret.lista} />
+      </div>
+
+      <div style={{ display: "grid", gap: 6 }}>
+        <div style={sub}>Cenário 2 · Detalhe por ID</div>
+        <div style={linha}>
+          <select value={idDetalhe} onChange={(e) => setIdDetalhe(e.target.value)} style={{ ...campo, flex: "1 1 260px" }}>
+            <option value="">escolha uma avaliação…</option>{opcoes}
+          </select>
+          <input value={idDetalhe} onChange={(e) => setIdDetalhe(e.target.value.trim())} placeholder="ou cole um ID" style={{ ...campo, flex: "1 1 280px", fontFamily: "monospace" }} />
+          <button type="button" style={{ ...campo, cursor: "pointer" }} onClick={() => setIdDetalhe(crypto.randomUUID())}>gerar ID inexistente</button>
+          <button type="button" style={botao} disabled={!loja || !idDetalhe || rodando === "detalhe"}
+                  onClick={() => rodar("detalhe", `GET reviews/${idDetalhe}`, "GET", `${loja}/${idDetalhe}`)}>
+            Buscar detalhe
+          </button>
+        </div>
+        <Retorno r={ret.detalhe} />
+      </div>
+
+      <div style={{ display: "grid", gap: 6 }}>
+        <div style={sub}>Cenário 3 · Responder (status incorreto e texto inválido)</div>
+        <div style={linha}>
+          <select value={idResposta} onChange={(e) => setIdResposta(e.target.value)} style={{ ...campo, flex: "1 1 260px" }}>
+            <option value="">escolha uma avaliação…</option>{opcoes}
+          </select>
+          <input value={idResposta} onChange={(e) => setIdResposta(e.target.value.trim())} placeholder="ou cole um ID" style={{ ...campo, flex: "1 1 280px", fontFamily: "monospace" }} />
+        </div>
+        <div style={linha}>
+          <input value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="texto da resposta" style={{ ...campo, flex: "1 1 320px" }} />
+          <span style={{ fontSize: 12, color: cor.textoSuave }}>{texto.length} caracteres</span>
+          <button type="button" style={{ ...campo, cursor: "pointer" }} onClick={() => setTexto("Ok")}>texto curto</button>
+          <button type="button" style={{ ...campo, cursor: "pointer" }} onClick={() => setTexto("Obrigado pela avaliação! ".repeat(14))}>texto longo (350)</button>
+          <button type="button" style={botao} disabled={!loja || !idResposta || rodando === "resposta"}
+                  onClick={() => rodar("resposta", `POST reviews/${idResposta}/answers`, "POST", `${loja}/${idResposta}/resposta?teste=true`, { texto })}>
+            Enviar resposta
+          </button>
+        </div>
+        <Retorno r={ret.resposta} />
+      </div>
+    </div>
+  );
+}
+
 export default function AvaliacoesPage() {
   const mobile = useMobile();
   const hoje = new Date();
@@ -207,6 +323,7 @@ export default function AvaliacoesPage() {
   const [ate, setAte] = useState(isoDia(hoje));
   const [status, setStatus] = useState("");
   const [pagina, setPagina] = useState(1);
+  const [porPagina, setPorPagina] = useState(10);
   const [lista, setLista] = useState(null);
   const [resumo, setResumo] = useState(null);
   const [erro, setErro] = useState("");
@@ -226,7 +343,7 @@ export default function AvaliacoesPage() {
     try {
       const fimDia = `${ate}T23:59:59Z`;
       const [l, r] = await Promise.all([
-        avaliacoesApi.listar(loja, { pagina, tamanho: POR_PAGINA, de, ate: fimDia }),
+        avaliacoesApi.listar(loja, { pagina, tamanho: porPagina, de, ate: fimDia }),
         avaliacoesApi.resumo(loja).catch(() => null),
       ]);
       setLista(l);
@@ -237,13 +354,13 @@ export default function AvaliacoesPage() {
     } finally {
       setCarregando(false);
     }
-  }, [loja, pagina, de, ate]);
+  }, [loja, pagina, porPagina, de, ate]);
 
   useEffect(() => { carregar(); }, [carregar]);
 
   const reviews = (lista?.reviews || []).filter((a) => !status || a.status === status);
   const total = lista?.total;
-  const paginas = lista?.pageCount || (total ? Math.ceil(total / POR_PAGINA) : 1);
+  const paginas = lista?.pageCount || (total ? Math.ceil(total / porPagina) : 1);
 
   return (
     <div style={{ display: "grid", gap: 16, color: cor.texto }}>
@@ -259,6 +376,7 @@ export default function AvaliacoesPage() {
         <div style={{ fontSize: 12, color: cor.textoSuave, display: "flex", gap: 10, flexWrap: "wrap" }}>
           <Chip corBorda={situacao.homologacao ? "#D69A0B" : cor.verde}>{situacao.homologacao ? "Homologação" : "Produção"}</Chip>
           {situacao.clientId && <span>App RIZQ Avaliações · client_id {situacao.clientId}</span>}
+          {situacao.homologacao && <span>· <Relogio /></span>}
           {!situacao.configurado && <span style={{ color: cor.ruim }}>App de avaliações ainda não configurado no servidor.</span>}
         </div>
       )}
@@ -277,6 +395,9 @@ export default function AvaliacoesPage() {
         <select aria-label="Status" value={status} onChange={(e) => setStatus(e.target.value)} style={campo}>
           {FILTROS.map((f) => <option key={f.id} value={f.id}>{f.rotulo}</option>)}
         </select>
+        <select aria-label="Por página" value={porPagina} onChange={(e) => { setPorPagina(Number(e.target.value)); setPagina(1); }} style={campo}>
+          {TAMANHOS.map((t) => <option key={t} value={t}>{t} por página</option>)}
+        </select>
       </div>
 
       {lista && !resumo && (
@@ -290,6 +411,8 @@ export default function AvaliacoesPage() {
           <Resumo titulo="Total de avaliações" valor={inteiro(resumo.totalReviewsCount)} nota="desde o início da loja" />
         </div>
       )}
+
+      {situacao?.homologacao && <TestesHomologacao loja={loja} reviews={lista?.reviews || []} />}
 
       {erro && <div style={{ fontSize: 13, color: cor.ruim }}>{erro}</div>}
       {carregando && <div style={{ fontSize: 13, color: cor.textoSuave }}>Carregando…</div>}
