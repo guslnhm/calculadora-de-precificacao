@@ -112,6 +112,20 @@ function Mini({ valores }) {
 
 // ------------------------------------------------------------------ uma loja
 
+/** O iFood ainda está liberando os números do dia: avisa para não ler os números como definitivos. */
+function AvisoChegando({ lojas }) {
+  return (
+    <section style={{ background: "#FFF6E0", border: "1px solid #F0D48A", borderRadius: 12, padding: "10px 14px",
+                      fontSize: 13, color: "#6B4E00", lineHeight: 1.45 }}>
+      <b>O iFood ainda está liberando os números deste dia.</b>{" "}
+      {lojas
+        ? `${lojas.length} ${lojas.length === 1 ? "loja ainda está" : "lojas ainda estão"} com pedidos faltando (${lojas.slice(0, 6).join(", ")}${lojas.length > 6 ? "…" : ""}). `
+        : "Alguns pedidos ainda não apareceram. "}
+      O site busca de novo de hora em hora até completar.
+    </section>
+  );
+}
+
 function DiaLoja({ d, mobile }) {
   const a = d.atual || {};
   const sem = (d.comparacoes || []).find((c) => c.id === "SEMANA");
@@ -128,6 +142,7 @@ function DiaLoja({ d, mobile }) {
 
   return (
     <div style={{ display: "grid", gap: 14, maxWidth: 760 }}>
+      {d.aindaChegando && <AvisoChegando />}
       {d.resumo && (
         <section style={{ background: cor.destaque, color: "#fff", borderRadius: 16, padding: "16px 18px" }}>
           <p style={{ margin: 0, fontSize: 16, lineHeight: 1.45, fontWeight: 500 }}>{d.resumo}</p>
@@ -386,8 +401,10 @@ function CarteiraDia({ d, onAbrir, mobile }) {
     });
   const porInd = t.recordesPorIndicador || {};
 
+  const chegando = t.lojasChegando || [];
   return (
     <div style={{ display: "grid", gap: 14 }}>
+      {chegando.length > 0 && <AvisoChegando lojas={chegando} />}
       <section style={{ display: "grid", gridTemplateColumns: `repeat(${mobile ? 2 : 4}, minmax(0, 1fr))`, gap: 10 }}>
         <div style={card}><p style={rotulo}>Faturamento</p><p style={{ margin: "8px 0 4px", fontSize: 24, fontWeight: 800 }}>{reais(t.faturamento, true)}</p><Variacao v={t.varFaturamento} /></div>
         <div style={card}><p style={rotulo}>Pedidos</p><p style={{ margin: "8px 0 4px", fontSize: 24, fontWeight: 800 }}>{inteiro(t.pedidos)}</p><Variacao v={t.varPedidos} /></div>

@@ -69,6 +69,22 @@ public class PainelScheduler {
         }
     }
 
+    /**
+     * À tarde e à noite, de hora em hora: o iFood às vezes só termina de liberar o dia à tarde (ou no dia seguinte),
+     * depois que a releitura da manhã já parou. Relê ontem e anteontem.
+     */
+    @Scheduled(cron = "0 15 14-22 * * *", zone = "America/Sao_Paulo")
+    public void relerTarde() {
+        if (!cfg.coletaAtiva() || !cfg.analyticsConfigurado() || coleta.rodando()) {
+            return;
+        }
+        java.time.LocalDate hoje = java.time.LocalDate.now(java.time.ZoneId.of("America/Sao_Paulo"));
+        disparar(() -> {
+            coleta.recoletarDia(hoje.minusDays(1));
+            coleta.recoletarDia(hoje.minusDays(2));
+        });
+    }
+
     @Scheduled(cron = "0 30 10 * * MON", zone = "America/Sao_Paulo")
     public void importacaoSemanal() {
         if (cfg.bancoBiConfigurado()) {
