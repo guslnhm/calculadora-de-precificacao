@@ -69,11 +69,6 @@ public class FinanceiroIfoodRepository {
     /** Dia do lançamento: o do pedido (no fuso das lojas); sem pedido, o início da apuração. */
     public static final String DIA_SQL = "coalesce((ref_data AT TIME ZONE 'America/Sao_Paulo')::date, periodo_inicio)";
 
-    /**
-     * Guarda os lançamentos: cada um é somado uma única vez em ifood_fin_evento_dia (marcado em
-     * ifood_fin_evento_visto) e, se for dos últimos 45 dias, guardado também com o detalhe.
-     */
-    @Transactional
     /** Estado com o 1º dia somado pela chave nova (identidade do lançamento); antes dele, as somas já estão feitas. */
     public static final String CHAVE_V2 = "chave_v2_desde";
     private volatile LocalDate chaveV2Desde;
@@ -88,6 +83,11 @@ public class FinanceiroIfoodRepository {
         return chaveV2Desde;
     }
 
+    /**
+     * Guarda os lançamentos: cada um é somado uma única vez em ifood_fin_evento_dia (marcado em
+     * ifood_fin_evento_visto) e, se for dos últimos 45 dias, guardado também com o detalhe.
+     */
+    @Transactional
     public void salvarEventos(String merchantId, List<LeitorFinanceiro.Evento> eventos) {
         LocalDate corte = LocalDate.now(java.time.ZoneId.of("America/Sao_Paulo")).minusDays(DIAS_DETALHE);
         LocalDate limite = chaveV2Desde();
