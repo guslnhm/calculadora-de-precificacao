@@ -103,13 +103,18 @@ public class FinanceiroIfoodService {
 
     /** comVendas=false pula a API Sales (carga de histórico); true busca só os últimos DIAS_VENDAS dias. */
     public List<Resultado> coletar(LocalDate de, LocalDate ate, boolean comVendas) {
+        return coletar(de, ate, comVendas, false);
+    }
+
+    /** todasVendas: busca as vendas do período inteiro (carga do histórico de vendas), não só os últimos dias. */
+    public List<Resultado> coletar(LocalDate de, LocalDate ate, boolean comVendas, boolean todasVendas) {
         if (!rodando.compareAndSet(false, true)) {
             throw new IllegalStateException("Já tem uma coleta do Financeiro rodando");
         }
         try {
             List<Resultado> out = new ArrayList<>();
             for (FinanceiroIfoodClient.Loja l : cli.lojas()) {
-                out.add(coletarLoja(l, de, ate, comVendas));
+                out.add(coletarLoja(l, de, ate, comVendas, todasVendas));
             }
             return out;
         } finally {
@@ -117,11 +122,12 @@ public class FinanceiroIfoodService {
         }
     }
 
-    private Resultado coletarLoja(FinanceiroIfoodClient.Loja l, LocalDate de, LocalDate ate, boolean comVendas) {
+    private Resultado coletarLoja(FinanceiroIfoodClient.Loja l, LocalDate de, LocalDate ate, boolean comVendas,
+                                  boolean todasVendas) {
         String m = l.merchantId();
         try {
             int nv = 0, ne = 0;
-            LocalDate deVendas = !cli.homologacao() && ate.minusDays(DIAS_VENDAS - 1L).isAfter(de)
+            LocalDate deVendas = !todasVendas && !cli.homologacao() && ate.minusDays(DIAS_VENDAS - 1L).isAfter(de)
                     ? ate.minusDays(DIAS_VENDAS - 1L) : de;   // no teste a base é pequena: busca tudo
             if (comVendas) {
                 for (LocalDate[] faixa : faixasVendas(repo.diasIncompletos(m, deVendas.minusDays(DIAS_REBUSCA), deVendas.minusDays(1)),
