@@ -110,11 +110,11 @@ public class CustosService {
         List<String> merchants = PainelService.chavesDoGrupo(chave).stream()
                 .filter(c -> c.matches("[0-9a-fA-F-]{36}")).toList();
         if (financeiro != null && !merchants.isEmpty()) {
+            // só a API: sem lançamentos no período (semana ainda não fechada pelo iFood, loja sem o app), fica vazio
+            // em vez de cair no relatório de pedidos
             Map<String, FonteFinanceiro.Resumo> r = financeiro.resumo(merchants, inicio, fim);
-            if (!r.isEmpty()) {
-                return doFinanceiro(r, financeiro.grupos(merchants, inicio, fim), inicio, fim,
-                        merchants.stream().filter(m -> !r.containsKey(m)).toList());
-            }
+            return doFinanceiro(r, r.isEmpty() ? List.of() : financeiro.grupos(merchants, inicio, fim), inicio, fim,
+                    merchants.stream().filter(m -> !r.containsKey(m)).toList());
         }
         return doRelatorio(chave, inicio, fim);
     }

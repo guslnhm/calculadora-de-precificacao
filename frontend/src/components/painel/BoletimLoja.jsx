@@ -85,6 +85,14 @@ function CustosIfood({ chave, inicio, fim }) {
   if (erro) return <div style={{ color: cor.ruim, fontSize: 13 }}>{erro}</div>;
   if (!dados) return <div style={{ color: cor.textoSuave, fontSize: 13 }}>Carregando…</div>;
   const doFinanceiro = dados.fonte === "FINANCEIRO";
+  if (doFinanceiro && !(Number(dados.faturamentoItens) > 0)) {
+    return (
+      <div style={{ color: cor.textoSuave, fontSize: 13 }}>
+        Ainda sem lançamentos do Financeiro do iFood neste período. O iFood fecha os lançamentos da semana alguns dias
+        depois; assim que chegarem, os custos aparecem aqui.
+      </div>
+    );
+  }
   if (!(Number(dados.faturamentoItens) > 0)) {
     return (
       <div style={{ color: cor.textoSuave, fontSize: 13 }}>
