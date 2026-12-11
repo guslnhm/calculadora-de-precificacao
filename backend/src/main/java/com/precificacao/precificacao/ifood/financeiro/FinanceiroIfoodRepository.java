@@ -376,7 +376,7 @@ public class FinanceiroIfoodRepository {
                   COALESCE(sum(CASE
                     WHEN status = 'CANCELLED' THEN GREATEST(COALESCE(saldo, 0), 0)
                     WHEN saldo IS NULL OR itens IS NULL THEN 0
-                    ELSE saldo + CASE WHEN COALESCE(pagamento, '') LIKE '%OFFLINE%' AND COALESCE(responsavel, '') LIKE '%MERCHANT%'
+                    ELSE saldo + CASE WHEN COALESCE(responsavel, '') LIKE '%MERCHANT%' AND COALESCE(responsavel, '') NOT LIKE '%IFOOD%'
                       THEN GREATEST(itens + COALESCE(taxa_entrega, 0) + abs(COALESCE(taxa_servico, 0))
                         - COALESCE(beneficio_ifood, 0) - COALESCE(beneficio_loja, 0) - COALESCE(beneficio_outros, 0), 0)
                       ELSE 0 END

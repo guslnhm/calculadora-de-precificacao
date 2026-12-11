@@ -42,6 +42,16 @@ class DestaquesApiTest {
         assertThat(c.custo()).isEqualByComparingTo("0.1333");
     }
 
+    @Test
+    void valeRefeicaoOnlineRecebidoPelaLoja() {
+        // pedido 6444 da Sobradinho (10/12): vale-refeição "ONLINE" mas recebido pela loja; o iFood cobra -15,80
+        VendaDia v = venda("a", "CONCLUDED", "FULL_SERVICE_COMPLETE_AREA", "MEAL_VOUCHER (ONLINE)", "MERCHANT",
+                "58.90", "11.98", "-1.05", "5.76", "20", "-15.80");
+        Destaques.Custo c = DestaquesApi.custos(List.of(v), Map.of("a", "Loja A")).get(0);
+        // cliente pagou 58,90 + 11,98 + 1,05 − 5,76 − 20 = 46,17 à loja; repasse = 46,17 − 15,80 = 30,37
+        assertThat(c.repasse()).isEqualByComparingTo("30.37");
+    }
+
     private static LinhaDia dia(String m, LocalDate d, int ped, String gmv) {
         return new LinhaDia(m, d, ped, 0, new BigDecimal(gmv), BigDecimal.ZERO, null, null, null, null, null);
     }
