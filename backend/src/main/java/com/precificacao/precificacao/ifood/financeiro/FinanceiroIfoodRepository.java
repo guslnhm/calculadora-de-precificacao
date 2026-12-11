@@ -59,7 +59,7 @@ public class FinanceiroIfoodRepository {
     /** Dias (de .. ate) com venda ainda sem valores (a API Sales não tinha os valores quando foi buscada). */
     public List<LocalDate> diasIncompletos(String merchantId, LocalDate de, LocalDate ate) {
         return jdbc.queryForList("SELECT DISTINCT dia FROM ifood_fin_venda WHERE merchant_id = ? AND dia BETWEEN ? AND ?"
-                + " AND (itens IS NULL OR saldo IS NULL) ORDER BY dia", Date.class, merchantId, Date.valueOf(de), Date.valueOf(ate))
+                + " AND status <> 'CANCELLED' AND (itens IS NULL OR saldo IS NULL) ORDER BY dia", Date.class, merchantId, Date.valueOf(de), Date.valueOf(ate))
                 .stream().map(Date::toLocalDate).toList();
     }
 
@@ -74,13 +74,32 @@ public class FinanceiroIfoodRepository {
      * ifood_fin_evento_visto) e, se for dos últimos 45 dias, guardado também com o detalhe.
      */
     @Transactional
+    /** Estado com o 1º dia somado pela chave nova (identidade do lançamento); antes dele, as somas já estão feitas. */
+    public static final String CHAVE_V2 = "chave_v2_desde";
+    private volatile LocalDate chaveV2Desde;
+
+    private LocalDate chaveV2Desde() {
+        if (chaveV2Desde == null) {
+            String v = estado(CHAVE_V2);
+            if (v != null) {
+                chaveV2Desde = LocalDate.parse(v);
+            }
+        }
+        return chaveV2Desde;
+    }
+
     public void salvarEventos(String merchantId, List<LeitorFinanceiro.Evento> eventos) {
         LocalDate corte = LocalDate.now(java.time.ZoneId.of("America/Sao_Paulo")).minusDays(DIAS_DETALHE);
+        LocalDate limite = chaveV2Desde();
         for (LeitorFinanceiro.Evento e : eventos) {
             LocalDate dia = e.refData() != null
                     ? e.refData().atZoneSameInstant(java.time.ZoneId.of("America/Sao_Paulo")).toLocalDate()
                     : e.periodoInicio();
             if (dia == null) {
+                continue;
+            }
+            if (limite != null && dia.isBefore(limite)) {
+                // somas antigas (chave antiga) ou refeitura ainda não feita: não soma de novo pela chave nova
                 continue;
             }
             LocalDate pIni = e.periodoInicio() == null ? SEM_PERIODO : e.periodoInicio();
@@ -117,6 +136,23 @@ public class FinanceiroIfoodRepository {
     }
 
     // ------------------------------------------------------------- compactação
+
+    /**
+     * Refeitura da chave dos lançamentos: apaga o detalhe e as somas a partir do 1º dia com detalhe (e os "vistos"
+     * desse detalhe) e marca esse dia; a coleta seguinte refaz tudo pela chave nova. Devolve o dia (nulo sem detalhe).
+     */
+    @Transactional
+    public LocalDate prepararChaveV2(LocalDate padrao) {
+        LocalDate[] faixa = faixaDetalhe();
+        LocalDate d0 = faixa == null ? padrao : faixa[0];
+        jdbc.update("DELETE FROM ifood_fin_evento_visto WHERE hash IN "
+                + "(SELECT hashtextextended(merchant_id || ':' || chave, 0) FROM ifood_fin_evento)");
+        jdbc.update("DELETE FROM ifood_fin_evento_dia WHERE dia >= ?", d(d0));
+        jdbc.update("DELETE FROM ifood_fin_evento");
+        gravarEstado(CHAVE_V2, d0.toString());
+        chaveV2Desde = d0;
+        return d0;
+    }
 
     public String estado(String chave) {
         return jdbc.query("SELECT valor FROM ifood_fin_estado WHERE chave = ?", rs -> rs.next() ? rs.getString(1) : null, chave);

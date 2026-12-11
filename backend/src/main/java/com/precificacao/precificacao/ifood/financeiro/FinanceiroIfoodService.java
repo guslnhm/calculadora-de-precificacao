@@ -139,16 +139,20 @@ public class FinanceiroIfoodService {
                     }
                 }
             }
-            for (JsonNode p : cli.eventos(m, de, ate)) {
-                List<LeitorFinanceiro.Evento> e = LeitorFinanceiro.eventos(p);
-                repo.salvarEventos(m, e);
-                ne += e.size();
+            List<LeitorFinanceiro.Repasse> r = List.of();
+            List<LeitorFinanceiro.Antecipacao> a = List.of();
+            if (!todasVendas) { // carga do histórico de vendas: só as vendas
+                for (JsonNode p : cli.eventos(m, de, ate)) {
+                    List<LeitorFinanceiro.Evento> e = LeitorFinanceiro.eventos(p);
+                    repo.salvarEventos(m, e);
+                    ne += e.size();
+                }
+                // repasse sai até ~30 dias depois da apuração: busca pagamentos até 40 dias depois do fim
+                r = LeitorFinanceiro.repasses(cli.repasses(m, de, ate.plusDays(40)));
+                repo.salvarRepasses(m, r);
+                a = semErro404(() -> LeitorFinanceiro.antecipacoes(cli.antecipacoes(m, de, ate)));
+                repo.salvarAntecipacoes(m, a);
             }
-            // repasse sai até ~30 dias depois da apuração: busca pagamentos até 40 dias depois do fim
-            List<LeitorFinanceiro.Repasse> r = LeitorFinanceiro.repasses(cli.repasses(m, de, ate.plusDays(40)));
-            repo.salvarRepasses(m, r);
-            List<LeitorFinanceiro.Antecipacao> a = semErro404(() -> LeitorFinanceiro.antecipacoes(cli.antecipacoes(m, de, ate)));
-            repo.salvarAntecipacoes(m, a);
             repo.coletaOk(m, l.nome(), de, ate, OffsetDateTime.now(clock));
             return new Resultado(m, l.nome(), nv, ne, r.size(), a.size(), null);
         } catch (RuntimeException e) {

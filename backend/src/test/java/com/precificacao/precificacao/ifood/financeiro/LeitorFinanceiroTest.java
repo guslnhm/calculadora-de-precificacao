@@ -134,4 +134,27 @@ class LeitorFinanceiroTest {
         assertThat(f.get(2)).containsExactly(d, LocalDate.parse("2026-12-09"));
         assertThat(FinanceiroIfoodService.faixasVendas(List.of(), d, d)).hasSize(1);
     }
+
+    @Test
+    void vendaSemPagamentoAindaNaoTemFechamento() throws Exception {
+        JsonNode r = ler("{'sales':[{'id':'s8','createdAt':'2026-12-08T15:10:04Z','currentStatus':'CONCLUDED',"
+                + "'saleGrossValue':{'bag':30,'deliveryFee':5,'serviceFee':0},'billingSummary':{'saleBalance':0.0}}]}");
+        LeitorFinanceiro.Venda v = LeitorFinanceiro.vendas(r).get(0);
+        assertThat(v.itens()).isNull();
+        assertThat(v.saldo()).isNull();
+    }
+
+    @Test
+    void mesmoLancamentoComOutrosCamposDiferentesTemAMesmaChave() throws Exception {
+        String base = "'name':'ORDER_COMMISSION','description':'X','trigger':'ORDER_CONCLUDED','competence':'2026-12',"
+                + "'period':{'beginDate':'2026-12-01','endDate':'2026-12-07'},'reference':{'type':'ORDER','id':'o1',"
+                + "'date':'2026-12-03T10:00:00Z'},'hasTransferImpact':true,'amount':{'value':-2.91}";
+        JsonNode a = ler("{'financialEvents':[{" + base + ",'settlement':{'status':'PENDING'}}]}");
+        JsonNode b = ler("{'financialEvents':[{" + base + ",'settlement':{'status':'SCHEDULED'},'extra':1}]}");
+        assertThat(LeitorFinanceiro.eventos(a).get(0).chave()).isEqualTo(LeitorFinanceiro.eventos(b).get(0).chave());
+        // repetido na mesma resposta continua contando duas vezes
+        JsonNode c = ler("{'financialEvents':[{" + base + "},{" + base + "}]}");
+        List<LeitorFinanceiro.Evento> ev = LeitorFinanceiro.eventos(c);
+        assertThat(ev.get(0).chave()).isNotEqualTo(ev.get(1).chave());
+    }
 }

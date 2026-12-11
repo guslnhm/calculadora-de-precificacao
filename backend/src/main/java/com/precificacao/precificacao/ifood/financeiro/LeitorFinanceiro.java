@@ -41,7 +41,8 @@ public final class LeitorFinanceiro {
             JsonNode g = s.path("saleGrossValue");
             // logo depois do pedido a API Sales ainda não tem os valores (sem saleGrossValue): a venda fica com itens
             // e saldo vazios e é buscada de novo nos dias seguintes, até vir completa
-            boolean completa = g.isObject() && g.has("bag");
+            // e sem a forma de pagamento ainda não tem o fechamento (saldo 0 provisório)
+            boolean completa = g.isObject() && g.has("bag") && s.path("payments").path("methods").size() > 0;
             BigDecimal ifood = BigDecimal.ZERO, loja = BigDecimal.ZERO, outros = BigDecimal.ZERO;
             for (JsonNode b : s.path("benefits").path("benefits")) {
                 for (JsonNode sp : b.path("sponsorships")) {
@@ -91,7 +92,7 @@ public final class LeitorFinanceiro {
                     completa ? num(g.path("bag")) : null, completa ? num(g.path("deliveryFee")) : null,
                     completa ? num(g.path("serviceFee")) : null,
                     ifood, loja, outros, comissao, taxaPag, resto,
-                    numOuNulo(s.path("billingSummary").path("saleBalance")),
+                    completa ? numOuNulo(s.path("billingSummary").path("saleBalance")) : null,
                     String.join(", ", metodos), String.join(", ", resp2), previsto, s.toString()));
         }
         return out;
@@ -117,10 +118,13 @@ public final class LeitorFinanceiro {
         java.util.Map<String, Integer> repetidos = new java.util.HashMap<>();
         for (JsonNode e : resp.path("financialEvents")) {
             String json = e.toString();
-            int n = repetidos.merge(json, 1, Integer::sum);
             JsonNode p = e.path("period");
             JsonNode r = e.path("reference");
-            out.add(new Evento(hash(json + "#" + n), texto(e.path("name")), texto(e.path("description")),
+            // a chave é a identidade do lançamento (o que guardamos dele), não o JSON inteiro: o iFood muda outros
+            // campos do mesmo lançamento entre uma busca e outra, e a chave pelo JSON o contava de novo
+            String id = identidade(e);
+            int n = repetidos.merge(id, 1, Integer::sum);
+            out.add(new Evento(hash(id + "#" + n), texto(e.path("name")), texto(e.path("description")),
                     texto(e.path("trigger")), texto(e.path("competence")), dia(p.path("beginDate")),
                     dia(p.path("endDate")), texto(r.path("type")), texto(r.path("id")), data(r.path("date")),
                     e.path("hasTransferImpact").asBoolean(false), num(e.path("amount").path("value")),
@@ -128,6 +132,18 @@ public final class LeitorFinanceiro {
                     texto(e.path("payment").path("method")), texto(e.path("payment").path("liability")), json));
         }
         return out;
+    }
+
+    /** Campos que identificam um lançamento (os mesmos que guardamos); repetição legítima vira #2, #3 na mesma resposta. */
+    static String identidade(JsonNode e) {
+        JsonNode p = e.path("period");
+        JsonNode r = e.path("reference");
+        return String.join("|", e.path("name").asText(""), e.path("description").asText(""), e.path("trigger").asText(""),
+                e.path("competence").asText(""), p.path("beginDate").asText(""), p.path("endDate").asText(""),
+                r.path("type").asText(""), r.path("id").asText(""), r.path("date").asText(""),
+                String.valueOf(e.path("hasTransferImpact").asBoolean(false)), e.path("amount").path("value").asText(""),
+                e.path("billing").path("baseValue").asText(""), e.path("settlement").path("expectedDate").asText(""),
+                e.path("payment").path("method").asText(""), e.path("payment").path("liability").asText(""));
     }
 
     // ---------------------------------------------------------------- repasses
