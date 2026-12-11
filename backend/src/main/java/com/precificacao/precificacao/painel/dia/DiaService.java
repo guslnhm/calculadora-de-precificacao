@@ -81,6 +81,7 @@ public class DiaService {
         out.put("ontem", ontem());
         out.put("disponivel", hoje.pedidos() != null && (hoje.pedidos() > 0 || nz(hoje.cancelados()) > 0));
         out.put("atual", hoje);
+        out.put("aindaChegando", aindaChegando(p.get(dia), f.get(dia)));
 
         // comparações: sempre o mesmo dia da semana
         Numeros semana = ns.get(dia.minusDays(7));
@@ -237,6 +238,15 @@ public class DiaService {
     // ------------------------------------------------------------------ carteira
 
     /** Todas as lojas (ou as do mentorado) no dia, com alertas e recordes. */
+    /**
+     * O iFood libera os números do dia (Analytics) aos poucos, às vezes só à tarde ou no dia seguinte: se a API de
+     * vendas já tem mais pedidos concluídos do que o Analytics, o dia ainda está chegando.
+     */
+    static boolean aindaChegando(LinhaDia painelDia, FechamentoDia vendas) {
+        int analytics = painelDia == null ? 0 : painelDia.pedidos();
+        return vendas != null && vendas.pedidos() > analytics;
+    }
+
     public Map<String, Object> carteira(LocalDate dia, Set<String> permitidas) {
         Map<String, String> nomes = painel.nomesLojas();
         List<String> lojas = painel.lojasAtivas().stream()
@@ -253,10 +263,15 @@ public class DiaService {
         BigDecimal fatTotal = BigDecimal.ZERO, fatSemana = BigDecimal.ZERO, brutoT = BigDecimal.ZERO, repT = BigDecimal.ZERO;
         int pedT = 0, pedSemana = 0, cresceram = 0, cairam = 0, comRecorde = 0;
         Map<String, Integer> recPorInd = new LinkedHashMap<>();
+        List<String> lojasChegando = new ArrayList<>();
         for (String m : lojas) {
             Map<LocalDate, LinhaDia> p = DiaCalculos.somarPainel(pPorLoja.getOrDefault(m, List.of()));
             Map<LocalDate, FechamentoDia> f = DiaCalculos.somarFechamentos(fPorLoja.getOrDefault(m, List.of()));
             LinhaDia lh = p.get(dia);
+            boolean chegando = aindaChegando(lh, f.get(dia));
+            if (chegando) {
+                lojasChegando.add(nomes.getOrDefault(m, m));
+            }
             if (lh == null || lh.pedidos() <= 0) {
                 continue;
             }
@@ -298,6 +313,7 @@ public class DiaService {
             l.put("cancelados", hoje.cancelados());
             l.put("taxaCancelamento", taxaCanc);
             l.put("minutosFechada", min);
+            l.put("aindaChegando", chegando);
             l.put("alertas", alertas);
             l.put("recordes", recs);
             linhas.add(l);
@@ -344,6 +360,7 @@ public class DiaService {
         tot.put("lojasComRecorde", comRecorde);
         tot.put("recordes", recPorInd.values().stream().mapToInt(Integer::intValue).sum());
         tot.put("recordesPorIndicador", recPorInd);
+        tot.put("lojasChegando", lojasChegando);
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("dia", dia);
