@@ -138,17 +138,17 @@ public class FinanceiroIfoodRepository {
     // ------------------------------------------------------------- compactação
 
     /**
-     * Refeitura da chave dos lançamentos: apaga o detalhe e as somas a partir do 1º dia com detalhe (e os "vistos"
-     * desse detalhe) e marca esse dia; a coleta seguinte refaz tudo pela chave nova. Devolve o dia (nulo sem detalhe).
+     * Refeitura da chave dos lançamentos: apaga, das lojas dadas, o detalhe e as somas a partir do 1º dia com detalhe
+     * e marca esse dia; a coleta seguinte refaz tudo pela chave nova (os "vistos" antigos não coincidem com as chaves
+     * novas). Devolve o dia.
      */
     @Transactional
-    public LocalDate prepararChaveV2(LocalDate padrao) {
+    public LocalDate prepararChaveV2(LocalDate padrao, java.util.Collection<String> lojas) {
         LocalDate[] faixa = faixaDetalhe();
         LocalDate d0 = faixa == null ? padrao : faixa[0];
-        jdbc.update("DELETE FROM ifood_fin_evento_visto WHERE hash IN "
-                + "(SELECT hashtextextended(merchant_id || ':' || chave, 0) FROM ifood_fin_evento)");
-        jdbc.update("DELETE FROM ifood_fin_evento_dia WHERE dia >= ?", d(d0));
-        jdbc.update("DELETE FROM ifood_fin_evento");
+        String arr = FinanceiroPeriodos.arranjo(lojas);
+        jdbc.update("DELETE FROM ifood_fin_evento_dia WHERE dia >= ? AND merchant_id = ANY (?::varchar[])", d(d0), arr);
+        jdbc.update("DELETE FROM ifood_fin_evento WHERE merchant_id = ANY (?::varchar[])", arr);
         gravarEstado(CHAVE_V2, d0.toString());
         chaveV2Desde = d0;
         return d0;

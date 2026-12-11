@@ -41,8 +41,12 @@ public final class LeitorFinanceiro {
             JsonNode g = s.path("saleGrossValue");
             // logo depois do pedido a API Sales ainda não tem os valores (sem saleGrossValue): a venda fica com itens
             // e saldo vazios e é buscada de novo nos dias seguintes, até vir completa
-            // e sem a forma de pagamento ainda não tem o fechamento (saldo 0 provisório)
-            boolean completa = g.isObject() && g.has("bag") && s.path("payments").path("methods").size() > 0;
+            // e sem forma de pagamento e com saldo zero ainda não tem o fechamento (saldo 0 provisório)
+            BigDecimal balanco = numOuNulo(s.path("billingSummary").path("saleBalance"));
+            boolean fechada = s.path("payments").path("methods").size() > 0
+                    || (balanco != null && balanco.signum() != 0);
+            boolean cancelada = s.path("currentStatus").asText("").startsWith("CANCEL");
+            boolean completa = g.isObject() && g.has("bag") && (fechada || cancelada);
             BigDecimal ifood = BigDecimal.ZERO, loja = BigDecimal.ZERO, outros = BigDecimal.ZERO;
             for (JsonNode b : s.path("benefits").path("benefits")) {
                 for (JsonNode sp : b.path("sponsorships")) {
@@ -92,7 +96,7 @@ public final class LeitorFinanceiro {
                     completa ? num(g.path("bag")) : null, completa ? num(g.path("deliveryFee")) : null,
                     completa ? num(g.path("serviceFee")) : null,
                     ifood, loja, outros, comissao, taxaPag, resto,
-                    completa ? numOuNulo(s.path("billingSummary").path("saleBalance")) : null,
+                    completa ? balanco : null,
                     String.join(", ", metodos), String.join(", ", resp2), previsto, s.toString()));
         }
         return out;
@@ -134,15 +138,17 @@ public final class LeitorFinanceiro {
         return out;
     }
 
-    /** Campos que identificam um lançamento (os mesmos que guardamos); repetição legítima vira #2, #3 na mesma resposta. */
+    /**
+     * Campos que identificam um lançamento; ficam de fora os que o iFood muda depois (data prevista do repasse, que
+     * muda com antecipação, e o impacto no repasse). Repetição legítima vira #2, #3 na mesma resposta.
+     */
     static String identidade(JsonNode e) {
         JsonNode p = e.path("period");
         JsonNode r = e.path("reference");
         return String.join("|", e.path("name").asText(""), e.path("description").asText(""), e.path("trigger").asText(""),
                 e.path("competence").asText(""), p.path("beginDate").asText(""), p.path("endDate").asText(""),
                 r.path("type").asText(""), r.path("id").asText(""), r.path("date").asText(""),
-                String.valueOf(e.path("hasTransferImpact").asBoolean(false)), e.path("amount").path("value").asText(""),
-                e.path("billing").path("baseValue").asText(""), e.path("settlement").path("expectedDate").asText(""),
+                e.path("amount").path("value").asText(""), e.path("billing").path("baseValue").asText(""),
                 e.path("payment").path("method").asText(""), e.path("payment").path("liability").asText(""));
     }
 
