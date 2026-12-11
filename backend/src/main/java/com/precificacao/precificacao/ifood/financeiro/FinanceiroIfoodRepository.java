@@ -59,7 +59,7 @@ public class FinanceiroIfoodRepository {
     /** Dias (de .. ate) com venda ainda sem valores (a API Sales não tinha os valores quando foi buscada). */
     public List<LocalDate> diasIncompletos(String merchantId, LocalDate de, LocalDate ate) {
         return jdbc.queryForList("SELECT DISTINCT dia FROM ifood_fin_venda WHERE merchant_id = ? AND dia BETWEEN ? AND ?"
-                + " AND (itens IS NULL OR saldo IS NULL) ORDER BY dia", Date.class, merchantId, Date.valueOf(de), Date.valueOf(ate))
+                + " AND status <> 'CANCELLED' AND (itens IS NULL OR saldo IS NULL) ORDER BY dia", Date.class, merchantId, Date.valueOf(de), Date.valueOf(ate))
                 .stream().map(Date::toLocalDate).toList();
     }
 
@@ -69,6 +69,20 @@ public class FinanceiroIfoodRepository {
     /** Dia do lançamento: o do pedido (no fuso das lojas); sem pedido, o início da apuração. */
     public static final String DIA_SQL = "coalesce((ref_data AT TIME ZONE 'America/Sao_Paulo')::date, periodo_inicio)";
 
+    /** Estado com o 1º dia somado pela chave nova (identidade do lançamento); antes dele, as somas já estão feitas. */
+    public static final String CHAVE_V2 = "chave_v2_desde";
+    private volatile LocalDate chaveV2Desde;
+
+    private LocalDate chaveV2Desde() {
+        if (chaveV2Desde == null) {
+            String v = estado(CHAVE_V2);
+            if (v != null) {
+                chaveV2Desde = LocalDate.parse(v);
+            }
+        }
+        return chaveV2Desde;
+    }
+
     /**
      * Guarda os lançamentos: cada um é somado uma única vez em ifood_fin_evento_dia (marcado em
      * ifood_fin_evento_visto) e, se for dos últimos 45 dias, guardado também com o detalhe.
@@ -76,11 +90,16 @@ public class FinanceiroIfoodRepository {
     @Transactional
     public void salvarEventos(String merchantId, List<LeitorFinanceiro.Evento> eventos) {
         LocalDate corte = LocalDate.now(java.time.ZoneId.of("America/Sao_Paulo")).minusDays(DIAS_DETALHE);
+        LocalDate limite = chaveV2Desde();
         for (LeitorFinanceiro.Evento e : eventos) {
             LocalDate dia = e.refData() != null
                     ? e.refData().atZoneSameInstant(java.time.ZoneId.of("America/Sao_Paulo")).toLocalDate()
                     : e.periodoInicio();
             if (dia == null) {
+                continue;
+            }
+            if (limite != null && dia.isBefore(limite)) {
+                // somas antigas (chave antiga) ou refeitura ainda não feita: não soma de novo pela chave nova
                 continue;
             }
             LocalDate pIni = e.periodoInicio() == null ? SEM_PERIODO : e.periodoInicio();
@@ -117,6 +136,23 @@ public class FinanceiroIfoodRepository {
     }
 
     // ------------------------------------------------------------- compactação
+
+    /**
+     * Refeitura da chave dos lançamentos: apaga, das lojas dadas, o detalhe e as somas a partir do 1º dia com detalhe
+     * e marca esse dia; a coleta seguinte refaz tudo pela chave nova (os "vistos" antigos não coincidem com as chaves
+     * novas). Devolve o dia.
+     */
+    @Transactional
+    public LocalDate prepararChaveV2(LocalDate padrao, java.util.Collection<String> lojas) {
+        LocalDate[] faixa = faixaDetalhe();
+        LocalDate d0 = faixa == null ? padrao : faixa[0];
+        String arr = FinanceiroPeriodos.arranjo(lojas);
+        jdbc.update("DELETE FROM ifood_fin_evento_dia WHERE dia >= ? AND merchant_id = ANY (?::varchar[])", d(d0), arr);
+        jdbc.update("DELETE FROM ifood_fin_evento WHERE merchant_id = ANY (?::varchar[])", arr);
+        gravarEstado(CHAVE_V2, d0.toString());
+        chaveV2Desde = d0;
+        return d0;
+    }
 
     public String estado(String chave) {
         return jdbc.query("SELECT valor FROM ifood_fin_estado WHERE chave = ?", rs -> rs.next() ? rs.getString(1) : null, chave);
@@ -376,7 +412,7 @@ public class FinanceiroIfoodRepository {
                   COALESCE(sum(CASE
                     WHEN status = 'CANCELLED' THEN GREATEST(COALESCE(saldo, 0), 0)
                     WHEN saldo IS NULL OR itens IS NULL THEN 0
-                    ELSE saldo + CASE WHEN COALESCE(pagamento, '') LIKE '%OFFLINE%' AND COALESCE(responsavel, '') LIKE '%MERCHANT%'
+                    ELSE saldo + CASE WHEN COALESCE(responsavel, '') LIKE '%MERCHANT%' AND COALESCE(responsavel, '') NOT LIKE '%IFOOD%'
                       THEN GREATEST(itens + COALESCE(taxa_entrega, 0) + abs(COALESCE(taxa_servico, 0))
                         - COALESCE(beneficio_ifood, 0) - COALESCE(beneficio_loja, 0) - COALESCE(beneficio_outros, 0), 0)
                       ELSE 0 END

@@ -60,11 +60,13 @@ public final class DestaquesApi {
         return v.itens().add(entregaIfood ? BigDecimal.ZERO : nz(v.taxaEntrega()));
     }
 
-    /** O que o cliente pagou direto à loja (pagamento na entrega com a loja responsável); 0 nos demais. */
+    /**
+     * O que o cliente pagou direto à loja: pagamento com a loja responsável (na entrega, ou vale-refeição/benefício
+     * que cai na maquininha/conta da loja mesmo pedido "ONLINE"); 0 quando o iFood recebe.
+     */
     static BigDecimal recebidoNaLoja(VendaDia v) {
-        String pag = v.pagamento() == null ? "" : v.pagamento();
         String resp = v.responsavel() == null ? "" : v.responsavel();
-        if (!pag.contains("OFFLINE") || !resp.contains("MERCHANT")) {
+        if (!resp.contains("MERCHANT") || resp.contains("IFOOD")) {
             return BigDecimal.ZERO;
         }
         BigDecimal pago = nz(v.itens()).add(nz(v.taxaEntrega())).add(nz(v.taxaServico()).abs())
