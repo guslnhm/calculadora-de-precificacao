@@ -141,7 +141,7 @@ function DiaLoja({ d, mobile }) {
   const ds = diaSemana(d.dia);
 
   return (
-    <div style={{ display: "grid", gap: 14, maxWidth: 760 }}>
+    <div style={{ display: "grid", gap: 14, gridTemplateColumns: "minmax(0, 1fr)" }}>
       {d.aindaChegando && <AvisoChegando />}
       {d.resumo && (
         <section style={{ background: cor.destaque, color: "#fff", borderRadius: 16, padding: "16px 18px" }}>
@@ -212,7 +212,7 @@ function DiaLoja({ d, mobile }) {
         </section>
       )}
 
-      {d.custo ? <CustoDia c={d.custo} mes={d.custoMes} recorde={recPor.MENOR_CUSTO} /> : (
+      {d.custo ? <CustoDia c={d.custo} mes={d.custoMes} recorde={recPor.MENOR_CUSTO} detalhe={d.detalheCusto} /> : (
         <section style={card}>
           <h2 style={h2}>Custo do iFood</h2>
           <p style={{ margin: "6px 0 0", fontSize: 13, color: cor.textoSuave }}>As vendas deste dia ainda não chegaram da API financeira do iFood (a coleta roda às 07:15).</p>
@@ -251,15 +251,26 @@ function Indicador({ rot, valor, extra, ok, aviso }) {
   );
 }
 
-function CustoDia({ c, mes, recorde }) {
+function CustoDia({ c, mes, recorde, detalhe }) {
+  const dt = detalhe || {};
+  const pct = (v) => percentual(Math.abs(Number(v) || 0) / (Number(c.bruto) || 1));
+  const n = (v) => Number(v) || 0;
   const linhas = [
-    { rot: "Desconto da loja", v: c.descontoLoja, cor: cor.amareloMarca },
-    { rot: "Comissão", v: c.comissao, cor: cor.laranja },
-    { rot: "Taxa de pagamento", v: c.taxaPagamento, cor: cor.laranja },
-    { rot: "Outros e ajustes", v: c.outros, cor: cor.laranja },
+    { rot: "Cupom bancado pela loja", v: c.descontoLoja, cor: cor.amareloMarca,
+      nota: "Cupons e promoções que a própria loja pagou (no item ou no frete). O cliente pagou menos e a loja deixou de receber essa diferença." },
+    { rot: "Comissão do iFood", v: c.comissao, cor: cor.laranja, nota: "Percentual que o iFood cobra sobre cada pedido." },
+    { rot: "Taxa de pagamento", v: c.taxaPagamento, cor: cor.laranja, nota: "Taxa da transação quando o cliente paga online pelo iFood." },
+    { rot: "Outros e ajustes", v: c.outros, cor: cor.laranja, nota: "Pequenos créditos ou débitos do iFood nos pedidos (estorno de taxa, ajustes)." },
   ];
-  const bruto = Number(c.bruto) || 1;
+  const bruto = n(c.bruto) || 1;
   const alto = Number(c.custo) > 0.35;
+  const recebido = n(dt.recebidoNaLoja);
+  const cancPagos = n(dt.canceladosPagos);
+  const foraDoCusto = [
+    { rot: "Cupom bancado pelo iFood", v: dt.descontoIfood, nota: "O cliente pagou menos, mas o iFood cobre a diferença: a loja recebe como se fosse preço cheio." },
+    { rot: "Taxa de entrega (entrega do iFood)", v: dt.entregaIfood, nota: "O cliente paga ao iFood pela entrega; não é receita nem custo da loja." },
+    { rot: "Taxa de serviço", v: dt.taxaServico, nota: "Paga pelo cliente ao iFood." },
+  ].filter((x) => n(x.v) >= 0.005);
   let acumulado = 0;
   return (
     <section style={{ ...card, ...(recorde ? { border: `2px solid ${OURO.borda}` } : {}) }}>
@@ -284,39 +295,126 @@ function CustoDia({ c, mes, recorde }) {
         <span style={{ position: "absolute", right: 0 }}>50%</span>
       </div>
 
-      <div style={{ display: "grid", gap: 9, marginTop: 16, fontSize: 13 }}>
-        <LinhaCascata rot="Valor dos itens" valor={reais(c.bruto)} largura={100} esquerda={0} corBarra={cor.marrom} forte />
+      <h3 style={{ margin: "18px 0 8px", fontSize: 14, fontWeight: 700 }}>Como chegamos no repasse</h3>
+      <div style={{ display: "grid", gap: 10, fontSize: 13 }}>
+        <LinhaCascata rot="Valor dos itens" valor={reais(c.bruto)} largura={100} esquerda={0} corBarra={cor.marrom} forte
+                      nota={`Preço cheio dos itens vendidos, sem nenhum desconto (${inteiro(c.comValor)} pedidos)${n(dt.entregaPropria) >= 0.005 ? `, mais ${reais(dt.entregaPropria)} de taxa de entrega dos pedidos com entrega própria` : ""}. É a base do custo.`} />
         {linhas.map((l) => {
-          const v = Number(l.v) || 0;
+          const v = n(l.v);
           const larg = (Math.abs(v) / bruto) * 100;
           const esq = v < 0 ? 100 - acumulado - larg : 100 - acumulado;
           acumulado += v < 0 ? larg : -larg;
           if (Math.abs(v) < 0.005) return null;
-          return <LinhaCascata key={l.rot} rot={l.rot} valor={`${v < 0 ? "−" : "+"} ${reais(Math.abs(v))}`}
+          return <LinhaCascata key={l.rot} rot={l.rot} valor={`${v < 0 ? "−" : "+"} ${reais(Math.abs(v))}`} pct={pct(v)} nota={l.nota}
                                largura={larg} esquerda={Math.max(0, esq)} corBarra={v < 0 ? l.cor : VERDE} />;
         })}
-        <div style={{ borderTop: `1px solid ${cor.borda}`, paddingTop: 9 }}>
-          <LinhaCascata rot="Repasse" valor={reais(c.repasse)} largura={(Number(c.repasse) / bruto) * 100} esquerda={0} corBarra={cor.destaque} forte />
+        <div style={{ borderTop: `1px solid ${cor.borda}`, paddingTop: 10 }}>
+          <LinhaCascata rot="Repasse" valor={reais(c.repasse)} largura={(n(c.repasse) / bruto) * 100} esquerda={0} corBarra={cor.destaque} forte
+                        pct={percentual(n(c.repasse) / bruto)}
+                        nota={`O que fica com a loja: o depósito do iFood${recebido >= 0.005 ? ` mais ${reais(recebido)} que o cliente pagou direto à loja (${inteiro(dt.pedidosPagosNaLoja)} ${n(dt.pedidosPagosNaLoja) === 1 ? "pedido" : "pedidos"} de vale-refeição, dinheiro ou maquininha; nesses o iFood cobra as taxas do saldo)` : ""}${cancPagos >= 0.005 ? `, e ${reais(cancPagos)} de ${inteiro(dt.pedidosCanceladosPagos)} pedido(s) cancelado(s) que o iFood pagou` : ""}.`} />
         </div>
       </div>
+      <p style={{ margin: "12px 0 0", fontSize: 12.5, background: cor.campo, borderRadius: 8, padding: "8px 10px" }}>
+        <b>Custo = 1 − repasse ÷ valor dos itens</b> = 1 − {reais(c.repasse)} ÷ {reais(c.bruto)} = <b>{percentual(c.custo)}</b>.
+        A base é o valor dos itens, não o faturamento: o faturamento soma a entrega paga pelo cliente e já desconta o cupom da loja.
+      </p>
+
+      {foraDoCusto.length > 0 && (
+        <>
+          <h3 style={{ margin: "18px 0 8px", fontSize: 14, fontWeight: 700 }}>Passou pelos pedidos, mas não é custo da loja</h3>
+          <div style={{ display: "grid", gap: 8, fontSize: 13 }}>
+            {foraDoCusto.map((x) => (
+              <div key={x.rot} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: 8 }}>
+                <div><span>{x.rot}</span><p style={{ margin: "1px 0 0", fontSize: 11.5, color: cor.textoSuave }}>{x.nota}</p></div>
+                <span style={{ whiteSpace: "nowrap" }}>{reais(x.v)}</span>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
+
+      <PedidoAPedido pedidos={dt.pedidos || []} />
+
       <p style={{ margin: "12px 0 0", fontSize: 12, color: cor.textoSuave }}>
-        Custo = 1 − repasse ÷ valor dos itens ({reais(c.repasse)} ÷ {reais(c.bruto)}). A base é o valor dos itens, não o
-        faturamento: o faturamento soma a entrega paga pelo cliente e já desconta o cupom da loja.
-        Pela API financeira do iFood, {Number(c.comValor) < Number(c.pedidos) ? `${inteiro(c.comValor)} de ${inteiro(c.pedidos)}` : inteiro(c.comValor)} pedidos
-        {Number(c.comValor) < Number(c.pedidos) ? " (o resto o iFood ainda não fechou)" : ""}. Fora daqui: anúncios, mensalidade e antecipação.
+        Fonte: API financeira do iFood, {Number(c.comValor) < Number(c.pedidos) ? `${inteiro(c.comValor)} de ${inteiro(c.pedidos)}` : inteiro(c.comValor)} pedidos
+        {Number(c.comValor) < Number(c.pedidos) ? " (os outros o iFood ainda não fechou e ficam fora da conta)" : ""}.
+        Não entram no custo do dia: anúncios, mensalidade do plano e taxa de antecipação (estão nos custos da semana e do mês).
       </p>
     </section>
   );
 }
 
-function LinhaCascata({ rot, valor, largura, esquerda, corBarra, forte }) {
+/** Lista dos pedidos do dia com a conta de cada um. */
+function PedidoAPedido({ pedidos }) {
+  const [aberto, setAberto] = useState(false);
+  if (!pedidos.length) return null;
+  const n = (v) => Number(v) || 0;
+  const neg = (v) => (n(v) === 0 ? "—" : `− ${reais(Math.abs(n(v)))}`);
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "120px minmax(0, 1fr) 84px", alignItems: "center", gap: 8 }}>
-      <span style={{ fontWeight: forte ? 700 : 400 }}>{rot}</span>
-      <div style={{ position: "relative", height: 16 }}>
-        <div style={{ position: "absolute", left: `${esquerda}%`, width: `${Math.max(0.8, Math.min(100, largura))}%`, height: 16, background: corBarra, borderRadius: 4 }} />
+    <div style={{ marginTop: 16 }}>
+      <button type="button" onClick={() => setAberto(!aberto)}
+              style={{ background: "none", border: `1px solid ${cor.borda}`, borderRadius: 8, padding: "6px 10px", cursor: "pointer", fontSize: 13, color: cor.texto }}>
+        {aberto ? "▾" : "▸"} Ver pedido a pedido ({pedidos.length})
+      </button>
+      {aberto && (
+        <div style={{ overflowX: "auto", marginTop: 10 }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
+            <thead>
+              <tr>{["Pedido", "Hora", "Pagamento", "Itens", "Cupom loja", "Comissão", "Taxa pag.", "Ajustes", "Repasse", "Custo"].map((h, i) => (
+                <th key={h} style={{ ...th, textAlign: i < 3 ? "left" : "right", padding: "8px 8px" }}>{h}</th>))}</tr>
+            </thead>
+            <tbody>
+              {pedidos.map((p, i) => (
+                <tr key={i} style={{ color: p.cancelado ? cor.textoSuave : undefined }}>
+                  <td style={{ ...td, textAlign: "left", padding: "8px" }}>#{p.pedido}</td>
+                  <td style={{ ...td, textAlign: "left", padding: "8px" }}>{p.hora || "—"}</td>
+                  <td style={{ ...td, textAlign: "left", padding: "8px" }}>
+                    {p.cancelado ? "Cancelado" : p.pagoNaLoja ? "Pago à loja" : "Pago ao iFood"}
+                    {!p.cancelado && !p.entregaIfood ? " · entrega própria" : ""}
+                  </td>
+                  {p.cancelado || !p.comValor ? (
+                    <td colSpan={7} style={{ ...td, padding: "8px", textAlign: "left" }}>
+                      {p.cancelado ? (n(p.repasse) > 0 ? `O iFood pagou ${reais(p.repasse)} por este cancelado (entra só no repasse)` : "Não entra na conta")
+                        : "O iFood ainda não fechou este pedido (fica fora da conta)"}
+                    </td>
+                  ) : (
+                    <>
+                      <td style={{ ...td, padding: "8px" }}>{reais(n(p.itens) + n(p.entregaPropria))}</td>
+                      <td style={{ ...td, padding: "8px" }}>{neg(p.descontoLoja)}</td>
+                      <td style={{ ...td, padding: "8px" }}>{neg(p.comissao)}</td>
+                      <td style={{ ...td, padding: "8px" }}>{neg(p.taxaPagamento)}</td>
+                      <td style={{ ...td, padding: "8px" }}>{Math.abs(n(p.ajustes)) < 0.005 ? "—" : `${n(p.ajustes) < 0 ? "−" : "+"} ${reais(Math.abs(n(p.ajustes)))}`}</td>
+                      <td style={{ ...td, padding: "8px", fontWeight: 700 }}>{reais(p.repasse)}</td>
+                      <td style={{ ...td, padding: "8px" }}>{percentual(p.custo)}</td>
+                    </>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p style={{ margin: "6px 0 0", fontSize: 11.5, color: cor.textoSuave }}>
+            Em cada pedido: repasse = itens − cupom da loja − comissão − taxa de pagamento ± ajustes. "Pago à loja" é vale-refeição,
+            dinheiro ou maquininha: o cliente pagou direto à loja e o iFood cobrou as taxas do saldo; a conta dá o mesmo resultado.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function LinhaCascata({ rot, valor, largura, esquerda, corBarra, forte, pct, nota }) {
+  return (
+    <div>
+      <div style={{ display: "grid", gridTemplateColumns: "150px minmax(0, 1fr) 110px", alignItems: "center", gap: 8 }}>
+        <span style={{ fontWeight: forte ? 700 : 400 }}>{rot}</span>
+        <div style={{ position: "relative", height: 16 }}>
+          <div style={{ position: "absolute", left: `${esquerda}%`, width: `${Math.max(0.8, Math.min(100, largura))}%`, height: 16, background: corBarra, borderRadius: 4 }} />
+        </div>
+        <span style={{ textAlign: "right", fontWeight: forte ? 800 : 400, whiteSpace: "nowrap" }}>
+          {valor}{pct ? <span style={{ fontWeight: 400, fontSize: 11.5, color: cor.textoSuave }}> · {pct}</span> : null}
+        </span>
       </div>
-      <span style={{ textAlign: "right", fontWeight: forte ? 800 : 400 }}>{valor}</span>
+      {nota && <p style={{ margin: "2px 0 0", fontSize: 11.5, color: cor.textoSuave, lineHeight: 1.4 }}>{nota}</p>}
     </div>
   );
 }
@@ -406,7 +504,7 @@ function CarteiraDia({ d, onAbrir, mobile }) {
 
   const chegando = t.lojasChegando || [];
   return (
-    <div style={{ display: "grid", gap: 14 }}>
+    <div style={{ display: "grid", gap: 14, gridTemplateColumns: "minmax(0, 1fr)" }}>
       {chegando.length > 0 && <AvisoChegando lojas={chegando} />}
       <section style={{ display: "grid", gridTemplateColumns: `repeat(${mobile ? 2 : 4}, minmax(0, 1fr))`, gap: 10 }}>
         <div style={card}><p style={rotulo}>Faturamento</p><p style={{ margin: "8px 0 4px", fontSize: 24, fontWeight: 800 }}>{reais(t.faturamento, true)}</p><Variacao v={t.varFaturamento} /></div>
@@ -503,7 +601,7 @@ function CarteiraDia({ d, onAbrir, mobile }) {
                   <td style={td}>{reais(l.ticket)}</td>
                   <td style={{ ...td, color: Number(l.custo) > 0.35 ? VERMELHO : undefined, fontWeight: Number(l.custo) > 0.35 ? 700 : undefined }}>{percentual(l.custo)}</td>
                   <td style={td}>{reais(l.repasse)}</td>
-                  <td style={td}>
+                  <td style={{ ...td, whiteSpace: "normal", minWidth: 120, maxWidth: 170, lineHeight: 1.3 }}>
                     {l.recordes.length > 0 ? <SeloOuro><Trofeu tamanho={12} /> {l.recordes.length === 1 ? "recorde" : `${l.recordes.length} recordes`}</SeloOuro>
                       : l.alertas.length > 0 ? <span style={{ color: VERMELHO, fontSize: 13 }}>{l.alertas.map((a) => ALERTAS[a]).join(", ")}</span> : null}
                   </td>
@@ -566,7 +664,9 @@ export default function Ontem({ mobile, mentorado }) {
   const soUmaLoja = mentorado && carteira?.linhas?.length === 1;
 
   return (
-    <div style={{ display: "grid", gap: 14 }}>
+    // uma loja: coluna de leitura centralizada; carteira: largura toda, sem estourar (tabela rola dentro do cartão)
+    <div style={{ display: "grid", gap: 14, gridTemplateColumns: "minmax(0, 1fr)", minWidth: 0, width: "100%",
+                  ...(chave ? { maxWidth: 760, margin: "0 auto" } : {}) }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
         {chave && !soUmaLoja && (
           <button onClick={() => { setChave(null); setDados(null); }} style={{ ...navBotao, padding: "0 12px", width: "auto" }}>← {mentorado ? "Minhas lojas" : "Carteira"}</button>
