@@ -432,7 +432,8 @@ public class FinanceiroIfoodRepository {
                                String pagamento, String responsavel, BigDecimal itens, BigDecimal taxaEntrega,
                                BigDecimal taxaServico, BigDecimal descontoIfood, BigDecimal descontoLoja,
                                BigDecimal descontoOutros, BigDecimal comissao, BigDecimal taxaPagamento, BigDecimal saldo,
-                               BigDecimal recebido, BigDecimal repasse) {
+                               BigDecimal recebido, BigDecimal repasse, BigDecimal comissaoPct, BigDecimal comissaoBase,
+                               BigDecimal taxaPagamentoPct, BigDecimal taxaPagamentoBase) {
     }
 
     public List<VendaDetalhe> vendasDetalhe(java.util.Collection<String> merchants, LocalDate dia) {
@@ -449,8 +450,23 @@ public class FinanceiroIfoodRepository {
                                  AND COALESCE(responsavel, '') NOT LIKE '%IFOOD%'
                             THEN GREATEST(itens + COALESCE(taxa_entrega, 0) + abs(COALESCE(taxa_servico, 0))
                               - COALESCE(beneficio_ifood, 0) - COALESCE(beneficio_loja, 0) - COALESCE(beneficio_outros, 0), 0)
-                            ELSE 0 END recebido
-                FROM ifood_fin_venda WHERE dia = ? AND merchant_id IN ("""
+                            ELSE 0 END recebido,
+                       f.com_pct, f.com_base, f.pag_pct, f.pag_base
+                FROM ifood_fin_venda
+                -- percentual e base da comissão e da taxa de pagamento, como o iFood lançou no pedido
+                LEFT JOIN LATERAL (
+                  SELECT max((en->>'feePercentage')::numeric) FILTER (WHERE en->>'financialEntryName' = 'ORDER_COMMISSION') com_pct,
+                         max((en->>'feeBaseValue')::numeric) FILTER (WHERE en->>'financialEntryName' = 'ORDER_COMMISSION') com_base,
+                         max((en->>'feePercentage')::numeric) FILTER (WHERE en->>'financialEntryName' = 'PAYMENT_TRANSACTION_FEE') pag_pct,
+                         max((en->>'feeBaseValue')::numeric) FILTER (WHERE en->>'financialEntryName' = 'PAYMENT_TRANSACTION_FEE') pag_base
+                  FROM jsonb_array_elements(CASE WHEN jsonb_typeof(json::jsonb -> 'orderEvents') = 'array'
+                                                 THEN json::jsonb -> 'orderEvents' ELSE '[]'::jsonb END) ev,
+                       jsonb_array_elements(CASE WHEN jsonb_typeof(ev -> 'metadata' -> 'entries') = 'array'
+                                                 THEN ev -> 'metadata' -> 'entries' ELSE '[]'::jsonb END) en
+                  WHERE en->>'triggerEventName' = 'ORDER_CONCLUDED'
+                    AND COALESCE(en->>'feePercentage', '') ~ '^[0-9.]+$' AND COALESCE(en->>'feeBaseValue', '') ~ '^[0-9.]+$'
+                ) f ON true
+                WHERE dia = ? AND merchant_id IN ("""
                 // concatenado (não .formatted): o SQL tem LIKE '%...%'
                 + String.join(",", java.util.Collections.nCopies(merchants.size(), "?")) + ") ORDER BY criado_em", (rs, i) -> {
                     String status = rs.getString("status");
@@ -461,7 +477,9 @@ public class FinanceiroIfoodRepository {
                     return new VendaDetalhe(rs.getString(1), rs.getString(2), rs.getObject(3, java.time.OffsetDateTime.class),
                             status, rs.getBoolean(5), rs.getString(6), rs.getString(7), rs.getBigDecimal(8),
                             rs.getBigDecimal(9), rs.getBigDecimal(10), rs.getBigDecimal(11), rs.getBigDecimal(12),
-                            rs.getBigDecimal(13), rs.getBigDecimal(14), rs.getBigDecimal(15), saldo, rec, repasse);
+                            rs.getBigDecimal(13), rs.getBigDecimal(14), rs.getBigDecimal(15), saldo, rec, repasse,
+                            rs.getBigDecimal("com_pct"), rs.getBigDecimal("com_base"), rs.getBigDecimal("pag_pct"),
+                            rs.getBigDecimal("pag_base"));
                 }, args.toArray());
     }
 
