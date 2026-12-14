@@ -424,6 +424,46 @@ public class FinanceiroIfoodRepository {
                 args.toArray());
     }
 
+    /**
+     * Uma venda do dia com a conta do custo aberta (aba Ontem). recebido = o que o cliente pagou direto à loja (loja
+     * responsável pelo pagamento); repasse = saldo + recebido (cancelada: só o saldo positivo).
+     */
+    public record VendaDetalhe(String loja, String pedido, java.time.OffsetDateTime hora, String status, boolean entregaIfood,
+                               String pagamento, String responsavel, BigDecimal itens, BigDecimal taxaEntrega,
+                               BigDecimal taxaServico, BigDecimal descontoIfood, BigDecimal descontoLoja,
+                               BigDecimal descontoOutros, BigDecimal comissao, BigDecimal taxaPagamento, BigDecimal saldo,
+                               BigDecimal recebido, BigDecimal repasse) {
+    }
+
+    public List<VendaDetalhe> vendasDetalhe(java.util.Collection<String> merchants, LocalDate dia) {
+        if (merchants.isEmpty()) {
+            return List.of();
+        }
+        List<Object> args = new java.util.ArrayList<>(List.of(Date.valueOf(dia)));
+        args.addAll(merchants);
+        return jdbc.query("""
+                SELECT merchant_id, short_id, criado_em, status, COALESCE(tipo_entrega, '') LIKE 'FULL_SERVICE%' ent_ifood,
+                       pagamento, responsavel, itens, taxa_entrega, taxa_servico, beneficio_ifood, beneficio_loja,
+                       beneficio_outros, comissao, taxa_pagamento, saldo,
+                       CASE WHEN status <> 'CANCELLED' AND itens IS NOT NULL AND COALESCE(responsavel, '') LIKE '%MERCHANT%'
+                                 AND COALESCE(responsavel, '') NOT LIKE '%IFOOD%'
+                            THEN GREATEST(itens + COALESCE(taxa_entrega, 0) + abs(COALESCE(taxa_servico, 0))
+                              - COALESCE(beneficio_ifood, 0) - COALESCE(beneficio_loja, 0) - COALESCE(beneficio_outros, 0), 0)
+                            ELSE 0 END recebido
+                FROM ifood_fin_venda WHERE dia = ? AND merchant_id IN (%s) ORDER BY criado_em"""
+                .formatted(String.join(",", java.util.Collections.nCopies(merchants.size(), "?"))), (rs, i) -> {
+                    String status = rs.getString("status");
+                    BigDecimal saldo = rs.getBigDecimal("saldo");
+                    BigDecimal rec = rs.getBigDecimal("recebido");
+                    BigDecimal repasse = saldo == null ? null : "CANCELLED".equals(status) ? saldo.max(BigDecimal.ZERO)
+                            : rs.getBigDecimal("itens") == null ? null : saldo.add(rec);
+                    return new VendaDetalhe(rs.getString(1), rs.getString(2), rs.getObject(3, java.time.OffsetDateTime.class),
+                            status, rs.getBoolean(5), rs.getString(6), rs.getString(7), rs.getBigDecimal(8),
+                            rs.getBigDecimal(9), rs.getBigDecimal(10), rs.getBigDecimal(11), rs.getBigDecimal(12),
+                            rs.getBigDecimal(13), rs.getBigDecimal(14), rs.getBigDecimal(15), saldo, rec, repasse);
+                }, args.toArray());
+    }
+
     /** Vendas concluídas por hora (no fuso dado) das lojas no dia. */
     public Map<Integer, Integer> pedidosPorHora(java.util.Collection<String> merchants, LocalDate dia, String zona) {
         Map<Integer, Integer> out = new java.util.TreeMap<>();

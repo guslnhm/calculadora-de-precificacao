@@ -122,6 +122,7 @@ public class DiaService {
         out.put("custoMes", custoMes);
 
         out.put("porHora", porHora(ms, dia));
+        out.put("detalheCusto", detalheCusto(ms, dia));
         Map<String, Long> fechada = minutosFechada(dia);
         out.put("minutosFechada", ms.stream().mapToLong(m -> fechada.getOrDefault(m, 0L)).sum());
         out.put("mes", mes(p, dia));
@@ -164,6 +165,78 @@ public class DiaService {
         }
         return bruto.signum() <= 0 ? null
                 : BigDecimal.ONE.subtract(repasse.divide(bruto, 6, RoundingMode.HALF_UP)).setScale(4, RoundingMode.HALF_UP);
+    }
+
+    /**
+     * A conta do custo aberta: pedido a pedido e o que passou pelo pedido mas não é custo da loja (cupom do iFood,
+     * entrega e serviço pagos ao iFood), além do que o cliente pagou direto à loja.
+     */
+    Map<String, Object> detalheCusto(List<String> ms, LocalDate dia) {
+        List<FinanceiroIfoodRepository.VendaDetalhe> vs = financeiro.vendasDetalhe(ms, dia);
+        List<Map<String, Object>> pedidos = new ArrayList<>();
+        BigDecimal descIfood = BigDecimal.ZERO, entregaIfood = BigDecimal.ZERO, servico = BigDecimal.ZERO;
+        BigDecimal recebido = BigDecimal.ZERO, canceladosPagos = BigDecimal.ZERO, entregaPropria = BigDecimal.ZERO;
+        int nRecebido = 0, nCancPagos = 0;
+        for (FinanceiroIfoodRepository.VendaDetalhe v : vs) {
+            boolean cancelada = "CANCELLED".equals(v.status());
+            boolean comValor = v.itens() != null && v.saldo() != null;
+            Map<String, Object> p = new LinkedHashMap<>();
+            p.put("pedido", v.pedido());
+            p.put("hora", v.hora() == null ? null : v.hora().atZoneSameInstant(zona).toLocalTime().withSecond(0).withNano(0).toString());
+            p.put("cancelado", cancelada);
+            p.put("comValor", comValor);
+            p.put("entregaIfood", v.entregaIfood());
+            p.put("pagamento", v.pagamento());
+            p.put("pagoNaLoja", v.recebido() != null && v.recebido().signum() > 0);
+            if (comValor && !cancelada) {
+                BigDecimal bruto = v.itens().add(v.entregaIfood() ? BigDecimal.ZERO : nzb(v.taxaEntrega()));
+                BigDecimal desc = nzb(v.descontoLoja()).negate();
+                BigDecimal com = nzb(v.comissao());
+                BigDecimal pag = nzb(v.taxaPagamento());
+                BigDecimal ajustes = v.repasse().subtract(bruto.add(desc).add(com).add(pag));
+                p.put("itens", v.itens());
+                p.put("entregaPropria", v.entregaIfood() ? null : nzb(v.taxaEntrega()));
+                p.put("descontoLoja", desc);
+                p.put("comissao", com);
+                p.put("taxaPagamento", pag);
+                p.put("ajustes", ajustes);
+                p.put("repasse", v.repasse());
+                p.put("custo", bruto.signum() <= 0 ? null
+                        : BigDecimal.ONE.subtract(v.repasse().divide(bruto, 6, java.math.RoundingMode.HALF_UP))
+                                .setScale(4, java.math.RoundingMode.HALF_UP));
+                descIfood = descIfood.add(nzb(v.descontoIfood())).add(nzb(v.descontoOutros()));
+                if (v.entregaIfood()) {
+                    entregaIfood = entregaIfood.add(nzb(v.taxaEntrega()));
+                } else {
+                    entregaPropria = entregaPropria.add(nzb(v.taxaEntrega()));
+                }
+                servico = servico.add(nzb(v.taxaServico()).abs());
+                if (v.recebido().signum() > 0) {
+                    recebido = recebido.add(v.recebido());
+                    nRecebido++;
+                }
+            } else if (cancelada && v.repasse() != null && v.repasse().signum() > 0) {
+                p.put("repasse", v.repasse());
+                canceladosPagos = canceladosPagos.add(v.repasse());
+                nCancPagos++;
+            }
+            pedidos.add(p);
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("pedidos", pedidos);
+        out.put("descontoIfood", descIfood);
+        out.put("entregaIfood", entregaIfood);
+        out.put("entregaPropria", entregaPropria);
+        out.put("taxaServico", servico);
+        out.put("recebidoNaLoja", recebido);
+        out.put("pedidosPagosNaLoja", nRecebido);
+        out.put("canceladosPagos", canceladosPagos);
+        out.put("pedidosCanceladosPagos", nCancPagos);
+        return out;
+    }
+
+    private static BigDecimal nzb(BigDecimal v) {
+        return v == null ? BigDecimal.ZERO : v;
     }
 
     private List<Map<String, Object>> porHora(List<String> ms, LocalDate dia) {
