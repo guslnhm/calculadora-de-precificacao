@@ -176,7 +176,7 @@ export function SuperLoja({ chave }) {
                   {pedidos.map((p, i) => (
                     <tr key={`${p.pedido}-${i}`} style={{ borderTop: `1px solid ${cor.borda}` }}>
                       <td style={tdP}><b>{p.pedido}</b></td>
-                      <td style={tdP}>{p.hora ? dataCurta(p.hora.slice(0, 10)) : "—"}</td>
+                      <td style={tdP}>{p.hora ? new Date(p.hora).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Sao_Paulo" }) : "—"}</td>
                       <td style={tdP}>{[p.cancelamento && "cancelamento", p.chamado && "chamado"].filter(Boolean).join(" + ")}</td>
                       <td style={tdP}>{p.motivo}</td>
                       <td style={tdP}>{p.quando}</td>
