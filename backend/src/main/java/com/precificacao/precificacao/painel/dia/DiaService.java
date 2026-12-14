@@ -235,10 +235,6 @@ public class DiaService {
         return out;
     }
 
-    private static BigDecimal nzb(BigDecimal v) {
-        return v == null ? BigDecimal.ZERO : v;
-    }
-
     private List<Map<String, Object>> porHora(List<String> ms, LocalDate dia) {
         Map<Integer, Integer> h = financeiro.pedidosPorHora(ms, dia, zona.getId());
         Map<Integer, Integer> s = financeiro.pedidosPorHora(ms, dia.minusDays(7), zona.getId());
