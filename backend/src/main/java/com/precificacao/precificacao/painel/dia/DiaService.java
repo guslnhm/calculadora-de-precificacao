@@ -198,6 +198,11 @@ public class DiaService {
                 p.put("entregaPropria", v.entregaIfood() ? null : nzb(v.taxaEntrega()));
                 p.put("descontoLoja", desc);
                 p.put("comissao", com);
+                // percentual como o iFood cobrou (sobre a base dele: itens − cupom da loja no item)
+                p.put("comissaoPct", v.comissaoPct() == null ? null : v.comissaoPct().movePointLeft(2));
+                p.put("comissaoBase", v.comissaoBase());
+                p.put("taxaPagamentoPct", v.taxaPagamentoPct() == null ? null : v.taxaPagamentoPct().movePointLeft(2));
+                p.put("taxaPagamentoBase", v.taxaPagamentoBase());
                 p.put("taxaPagamento", pag);
                 p.put("ajustes", ajustes);
                 p.put("repasse", v.repasse());

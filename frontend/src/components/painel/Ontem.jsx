@@ -344,6 +344,16 @@ function CustoDia({ c, mes, recorde, detalhe }) {
   );
 }
 
+/** Percentual da cobrança: o do iFood (sobre a base dele) ou, sem ele, sobre o valor dos itens. */
+function Base({ pct, base, valor, itens }) {
+  const v = Math.abs(Number(valor) || 0);
+  if (v < 0.005) return null;
+  const txt = !vazio(pct) && !vazio(base)
+    ? `${percentual(pct)} de ${reais(base)}`
+    : Number(itens) > 0 ? `${percentual(v / Number(itens))} dos itens` : null;
+  return txt ? <div style={{ fontSize: 11, color: cor.textoSuave, fontWeight: 400 }}>{txt}</div> : null;
+}
+
 /** Lista dos pedidos do dia com a conta de cada um. */
 function PedidoAPedido({ pedidos }) {
   const [aberto, setAberto] = useState(false);
@@ -381,8 +391,8 @@ function PedidoAPedido({ pedidos }) {
                     <>
                       <td style={{ ...td, padding: "8px" }}>{reais(n(p.itens) + n(p.entregaPropria))}</td>
                       <td style={{ ...td, padding: "8px" }}>{neg(p.descontoLoja)}</td>
-                      <td style={{ ...td, padding: "8px" }}>{neg(p.comissao)}</td>
-                      <td style={{ ...td, padding: "8px" }}>{neg(p.taxaPagamento)}</td>
+                      <td style={{ ...td, padding: "8px" }}>{neg(p.comissao)}<Base pct={p.comissaoPct} base={p.comissaoBase} valor={p.comissao} itens={p.itens} /></td>
+                      <td style={{ ...td, padding: "8px" }}>{neg(p.taxaPagamento)}<Base pct={p.taxaPagamentoPct} base={p.taxaPagamentoBase} valor={p.taxaPagamento} itens={p.itens} /></td>
                       <td style={{ ...td, padding: "8px" }}>{Math.abs(n(p.ajustes)) < 0.005 ? "—" : `${n(p.ajustes) < 0 ? "−" : "+"} ${reais(Math.abs(n(p.ajustes)))}`}</td>
                       <td style={{ ...td, padding: "8px", fontWeight: 700 }}>{reais(p.repasse)}</td>
                       <td style={{ ...td, padding: "8px" }}>{percentual(p.custo)}</td>
@@ -393,7 +403,8 @@ function PedidoAPedido({ pedidos }) {
             </tbody>
           </table>
           <p style={{ margin: "6px 0 0", fontSize: 11.5, color: cor.textoSuave }}>
-            Em cada pedido: repasse = itens − cupom da loja − comissão − taxa de pagamento ± ajustes. "Pago à loja" é vale-refeição,
+            Em cada pedido: repasse = itens − cupom da loja − comissão − taxa de pagamento ± ajustes. O percentual embaixo da
+            comissão e da taxa é o que o iFood cobrou, sobre a base dele (itens − cupom da loja no item). "Pago à loja" é vale-refeição,
             dinheiro ou maquininha: o cliente pagou direto à loja e o iFood cobrou as taxas do saldo; a conta dá o mesmo resultado.
           </p>
         </div>
