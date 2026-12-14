@@ -135,7 +135,7 @@ export function SuperLoja({ chave }) {
               )}
               {c.id === "cancelamento" && verMotivos && (
                 <ul style={{ margin: 0, paddingLeft: 16, fontSize: 12, display: "grid", gap: 2 }}>
-                  {dados.cancelamentosLoja.map((m) => <li key={`${m.origem}-${m.motivo}`}>{m.motivo} <b>({m.quantidade})</b></li>)}
+                  {dados.cancelamentosLoja.map((m) => <li key={`${m.origem}-${m.motivo}`}>{m.origem ? `${m.origem} · ` : ""}{m.motivo} <b>({m.quantidade})</b></li>)}
                 </ul>
               )}
             </div>
@@ -145,7 +145,7 @@ export function SuperLoja({ chave }) {
 
       <div style={{ fontSize: 12, color: cor.textoSuave }}>
         Janela: {dataCurta(dados.janelaInicio)} a {dataCurta(dados.janelaFim)} (90 dias até ontem)
-        {dados.relatorioAte ? ` · relatório de pedidos até ${dataCurta(dados.relatorioAte)}` : ""}.
+        {" "}· cancelamentos por motivo pelo Analytics do iFood.
         Os faróis são a nossa leitura dos critérios publicados pelo iFood; o nível oficial é o da página do Super no Portal do Parceiro.
       </div>
     </div>

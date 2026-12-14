@@ -205,6 +205,18 @@ public class PainelColetaService {
             dias.computeIfAbsent(d, Dia::new);
         }
         repo.salvarDias(merchantId, dias.values(), novos, agora());
+        coletarCancelamentos(merchantId, de, ate);
+    }
+
+    /** Cancelamentos por origem e motivo (critério do Super); falha aqui não derruba a coleta do dia. */
+    public void coletarCancelamentos(String merchantId, LocalDate de, LocalDate ate) {
+        try {
+            List<LeitorKpis.Cancelamento> cs = LeitorKpis.lerCancelamentos(
+                    fonte.kpis(merchantId, LeitorKpis.consultaCancelamentos(de, ate)), de.equals(ate) ? de : null);
+            repo.salvarCancelamentos(merchantId, de, ate, cs);
+        } catch (RuntimeException e) {
+            log.warn("[painel] {} cancelamentos {}..{}: {}", merchantId, de, ate, e.getMessage());
+        }
     }
 
     void atualizarCurva(String merchantId, LocalDate ate) {

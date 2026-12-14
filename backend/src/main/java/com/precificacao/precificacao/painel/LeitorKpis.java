@@ -75,6 +75,39 @@ public final class LeitorKpis {
         return corpo(de, ate, agg, null);
     }
 
+    /** Cancelamentos por dia, origem, código e motivo. */
+    public static ObjectNode consultaCancelamentos(LocalDate de, LocalDate ate) {
+        ObjectNode agg = F.objectNode();
+        agg.set("dateIntervals", intervalos(de, ate));
+        agg.putObject("groupBy").putArray("fields").add("cancellationOrigin").add("cancellationCode").add("cancellationReason");
+        return corpo(de, ate, agg, "CANCELLED");
+    }
+
+    public record Cancelamento(LocalDate dia, String origem, String codigo, String motivo, int quantidade) {
+    }
+
+    public static List<Cancelamento> lerCancelamentos(JsonNode resp, LocalDate diaUnico) {
+        Map<String, Cancelamento> out = new LinkedHashMap<>();
+        for (JsonNode item : resp.path("data")) {
+            LocalDate dia = diaDo(item, diaUnico);
+            int n = contagem(item);
+            if (dia == null || n <= 0) {
+                continue;
+            }
+            JsonNode v = item.path("groupByKey").path("value");
+            String origem = corte(v.path("cancellationOrigin").asText(""), 40);
+            String codigo = corte(v.path("cancellationCode").asText(""), 20);
+            String motivo = corte(v.path("cancellationReason").asText(""), 300);
+            out.merge(dia + "|" + origem + "|" + codigo + "|" + motivo, new Cancelamento(dia, origem, codigo, motivo, n),
+                    (a, b) -> new Cancelamento(dia, origem, codigo, motivo, a.quantidade() + b.quantidade()));
+        }
+        return new java.util.ArrayList<>(out.values());
+    }
+
+    private static String corte(String s, int max) {
+        return s.length() > max ? s.substring(0, max) : s;
+    }
+
     /** Pedidos concluídos que foram o 1º do cliente na loja, por dia. */
     public static ObjectNode consultaNovosClientes(LocalDate de, LocalDate ate) {
         ObjectNode agg = F.objectNode();

@@ -54,6 +54,37 @@ class SeloSuperTest {
     }
 
     @Test
+    void cancelamentosDoAnalyticsQueContamParaOSuper() {
+        assertThat(SeloSuperRegras.canceladoPelaLojaApi("MERCHANT", "503", "Item indisponível/desatualizado")).isTrue();
+        assertThat(SeloSuperRegras.canceladoPelaLojaApi("MERCHANT", "507", "Suspeita de golpe ou trote")).isFalse();
+        assertThat(SeloSuperRegras.canceladoPelaLojaApi("MERCHANT", "860", "Problema com pagamento do cliente")).isFalse();
+        assertThat(SeloSuperRegras.canceladoPelaLojaApi("SYSTEM", "902", "O pedido não foi confirmado pela loja")).isTrue();
+        assertThat(SeloSuperRegras.canceladoPelaLojaApi("SYSTEM", "901", "O pedido não foi enviado para a Loja")).isFalse();
+        assertThat(SeloSuperRegras.canceladoPelaLojaApi("LOGISTICS", "605", "A loja está fechada")).isTrue();
+        assertThat(SeloSuperRegras.canceladoPelaLojaApi("LOGISTICS", "610", "Cliente não localizado")).isFalse();
+        assertThat(SeloSuperRegras.canceladoPelaLojaApi("CUSTOMER", "412", "O pedido veio com todos os itens errados")).isTrue();
+        assertThat(SeloSuperRegras.canceladoPelaLojaApi("CUSTOMER", "407", "Ninguém poderá receber o pedido")).isFalse();
+        assertThat(SeloSuperRegras.origemLegivel("SYSTEM")).isEqualTo("iFood");
+    }
+
+    @Test
+    void leCancelamentosPorMotivo() throws Exception {
+        var resp = new ObjectMapper().readTree("""
+                {"data":[{"dateRangeKey":{"value":{"from":"2026-12-01","to":"2026-12-02"}},
+                  "groupByKey":{"value":{"cancellationOrigin":"CUSTOMER","cancellationCode":412,
+                  "cancellationReason":"O pedido veio com todos os itens errados"},"count":2}},
+                 {"dateRangeKey":{"value":{"from":"2026-12-02","to":"2026-12-03"}},
+                  "groupByKey":{"value":{"cancellationOrigin":"SYSTEM","cancellationCode":902,
+                  "cancellationReason":"O pedido não foi confirmado pela loja"},"count":1}}]}""");
+        var cs = com.precificacao.precificacao.painel.LeitorKpis.lerCancelamentos(resp, null);
+        assertThat(cs).hasSize(2);
+        assertThat(cs.get(0).dia()).isEqualTo(LocalDate.of(2026, 12, 1));
+        assertThat(cs.get(0).codigo()).isEqualTo("412");
+        assertThat(cs.get(0).quantidade()).isEqualTo(2);
+        assertThat(cs.get(1).origem()).isEqualTo("SYSTEM");
+    }
+
+    @Test
     void criteriosJuntamAsFontes() {
         SeloSuperService.Relatorio rel = new SeloSuperService.Relatorio();
         rel.somar("CONCLUIDO", null, null, 395, LocalDate.of(2026, 12, 3));
