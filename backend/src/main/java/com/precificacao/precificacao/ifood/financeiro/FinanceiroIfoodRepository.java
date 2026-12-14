@@ -450,8 +450,9 @@ public class FinanceiroIfoodRepository {
                             THEN GREATEST(itens + COALESCE(taxa_entrega, 0) + abs(COALESCE(taxa_servico, 0))
                               - COALESCE(beneficio_ifood, 0) - COALESCE(beneficio_loja, 0) - COALESCE(beneficio_outros, 0), 0)
                             ELSE 0 END recebido
-                FROM ifood_fin_venda WHERE dia = ? AND merchant_id IN (%s) ORDER BY criado_em"""
-                .formatted(String.join(",", java.util.Collections.nCopies(merchants.size(), "?"))), (rs, i) -> {
+                FROM ifood_fin_venda WHERE dia = ? AND merchant_id IN ("""
+                // concatenado (não .formatted): o SQL tem LIKE '%...%'
+                + String.join(",", java.util.Collections.nCopies(merchants.size(), "?")) + ") ORDER BY criado_em", (rs, i) -> {
                     String status = rs.getString("status");
                     BigDecimal saldo = rs.getBigDecimal("saldo");
                     BigDecimal rec = rs.getBigDecimal("recebido");
