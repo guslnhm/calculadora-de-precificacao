@@ -228,9 +228,23 @@ public class PainelController {
         return coleta.diagnostico(merchantId, de, ate);
     }
 
+    /**
+     * Consulta livre ao Analytics (equipe): manda o corpo como veio para /orders/kpis e devolve a resposta do iFood.
+     * Serve para descobrir agrupamentos e métricas que ainda não usamos (ex.: motivo do cancelamento).
+     */
+    @PostMapping("/diagnostico/{merchantId}/kpis")
+    public JsonNode consultaAnalytics(@PathVariable String merchantId, @RequestBody JsonNode corpo) {
+        return coleta.consultaLivre(merchantId, corpo);
+    }
+
     @ExceptionHandler(IfoodException.class)
     public ResponseEntity<Map<String, Object>> erroIfood(IfoodException e) {
-        return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(Map.of("erro", e.getMessage()));
+        Map<String, Object> out = new java.util.LinkedHashMap<>();
+        out.put("erro", e.getMessage());
+        if (e.getCorpo() != null) {
+            out.put("corpo", e.getCorpo());
+        }
+        return ResponseEntity.status(HttpStatus.BAD_GATEWAY).body(out);
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

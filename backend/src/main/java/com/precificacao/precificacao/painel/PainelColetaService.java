@@ -219,6 +219,10 @@ public class PainelColetaService {
         return fonte.kpis(merchantId, LeitorKpis.consultaDias(de, ate));
     }
 
+    public JsonNode consultaLivre(String merchantId, JsonNode corpo) {
+        return fonte.kpis(merchantId, corpo);
+    }
+
     private OffsetDateTime agora() {
         return OffsetDateTime.now(clock);
     }
