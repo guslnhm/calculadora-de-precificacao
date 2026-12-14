@@ -127,6 +127,43 @@ public final class SeloSuperRegras {
         return false;
     }
 
+    /**
+     * A mesma regra, com os dados do Analytics do iFood (origem CUSTOMER/MERCHANT/LOGISTICS/SYSTEM e código do
+     * motivo). Conferida contra o relatório de pedidos de 11/09 a 03/12/2026: mesma contagem na maioria das lojas.
+     */
+    public static boolean canceladoPelaLojaApi(String origem, String codigo, String motivo) {
+        String o = origem == null ? "" : origem.toUpperCase(java.util.Locale.ROOT);
+        String c = codigo == null ? "" : codigo.strip();
+        String m = normal(motivo);
+        if (m.contains("golpe") || m.contains("trote") || m.contains("fraude")) {
+            return false;
+        }
+        return switch (o) {
+            // a loja cancelou; menos golpe/trote (507) e os pedidos a pedido do cliente (817, 860)
+            case "MERCHANT" -> !java.util.Set.of("507", "817", "860").contains(c)
+                    && !m.contains("cliente cancelou o pedido pelo");
+            // o iFood cancelou porque a loja não confirmou
+            case "SYSTEM" -> "902".equals(c) || m.contains("nao foi confirmado pela loja");
+            // a logística cancelou porque a loja estava fechada
+            case "LOGISTICS" -> "605".equals(c) || m.contains("loja esta fechada");
+            // o cliente cancelou por erro ou qualidade do pedido
+            case "CUSTOMER" -> java.util.Set.of("402", "412", "414", "416", "435").contains(c)
+                    || canceladoPelaLoja("cliente", motivo);
+            default -> false;
+        };
+    }
+
+    /** Nome da origem do Analytics para a tela. */
+    public static String origemLegivel(String origem) {
+        return switch (origem == null ? "" : origem.toUpperCase(java.util.Locale.ROOT)) {
+            case "MERCHANT" -> "Loja";
+            case "CUSTOMER" -> "Cliente";
+            case "LOGISTICS" -> "Entrega";
+            case "SYSTEM" -> "iFood";
+            default -> origem;
+        };
+    }
+
     static String normal(String s) {
         if (s == null) {
             return "";

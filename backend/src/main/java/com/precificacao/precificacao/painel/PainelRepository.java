@@ -502,6 +502,38 @@ public class PainelRepository {
         return out;
     }
 
+    /** Troca os cancelamentos por motivo dos dias de..ate da loja pelos lidos agora. */
+    @org.springframework.transaction.annotation.Transactional
+    public void salvarCancelamentos(String merchantId, LocalDate de, LocalDate ate, List<LeitorKpis.Cancelamento> cs) {
+        jdbc.update("DELETE FROM painel_cancelamento WHERE merchant_id = ? AND dia BETWEEN ? AND ?", merchantId,
+                Date.valueOf(de), Date.valueOf(ate));
+        jdbc.batchUpdate("INSERT INTO painel_cancelamento (merchant_id, dia, origem, codigo, motivo, quantidade) VALUES (?,?,?,?,?,?)",
+                cs.stream().map(c -> new Object[]{merchantId, Date.valueOf(c.dia()), c.origem(), c.codigo(), c.motivo(), c.quantidade()})
+                        .toList());
+    }
+
+    public record CancelamentoAgrupado(String merchantId, String origem, String codigo, String motivo, int quantidade) {
+    }
+
+    /** Cancelamentos por loja, origem e motivo no período (merchantId nulo = todas). */
+    public List<CancelamentoAgrupado> cancelamentos(String merchantId, LocalDate de, LocalDate ate) {
+        String filtro = merchantId == null ? "" : " AND merchant_id = ?";
+        List<Object> args = new java.util.ArrayList<>(List.of(Date.valueOf(de), Date.valueOf(ate)));
+        if (merchantId != null) {
+            args.add(merchantId);
+        }
+        return jdbc.query("SELECT merchant_id, origem, codigo, motivo, sum(quantidade) FROM painel_cancelamento"
+                        + " WHERE dia BETWEEN ? AND ?" + filtro + " GROUP BY 1, 2, 3, 4",
+                (rs, i) -> new CancelamentoAgrupado(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4),
+                        rs.getInt(5)), args.toArray());
+    }
+
+    /** Lojas que já têm cancelamentos por motivo guardados desde o dia dado. */
+    public java.util.Set<String> comCancelamentosDesde(LocalDate de) {
+        return new java.util.HashSet<>(jdbc.queryForList(
+                "SELECT DISTINCT merchant_id FROM painel_cancelamento WHERE dia <= ?", String.class, Date.valueOf(de)));
+    }
+
     public List<String> lojasAtivas() {
         return new ArrayList<>(jdbc.queryForList("SELECT merchant_id FROM ifood_merchant WHERE ativo ORDER BY nome",
                 String.class));

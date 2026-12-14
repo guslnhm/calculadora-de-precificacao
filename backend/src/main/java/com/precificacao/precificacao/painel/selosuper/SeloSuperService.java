@@ -30,8 +30,8 @@ import java.util.Set;
  * Selo Super do iFood por loja: nível registrado pela equipe (o oficial só existe no Portal do Parceiro) e como a loja
  * está, nos últimos 90 dias até ontem, em cada critério do nível 5.
  *
- * Fontes: pedidos concluídos pelo Analytics (painel_dia); cancelamentos evitáveis pela loja pelo relatório de pedidos
- * do Portal (base histórica, que traz a origem e o motivo); nota e avaliações pela API de avaliações do iFood.
+ * Fontes: pedidos concluídos pelo Analytics (painel_dia); cancelamentos evitáveis pela loja também pelo Analytics,
+ * por origem e motivo (painel_cancelamento); nota e avaliações pela API de avaliações do iFood.
  * Chamados por erro no pedido não saem de nenhuma API.
  */
 @Service
@@ -174,7 +174,33 @@ public class SeloSuperService {
                 t[1] += d.cancelados();
             }
         }
-        Map<String, Relatorio> relatorios = relatorios(lojas.keySet(), ini, fim);
+        // cancelamentos por origem e motivo (Analytics), contados pela regra do Super
+        Map<String, Relatorio> relatorios = new HashMap<>();
+        if (unica == null || unicaMerchant) {
+            for (PainelRepository.CancelamentoAgrupado c : painelRepo.cancelamentos(unica, ini, fim)) {
+                Relatorio r = relatorios.computeIfAbsent(c.merchantId(), k -> new Relatorio());
+                r.cancelados += c.quantidade();
+                if (SeloSuperRegras.canceladoPelaLojaApi(c.origem(), c.codigo(), c.motivo())) {
+                    r.canceladosLoja += c.quantidade();
+                    String origem = SeloSuperRegras.origemLegivel(c.origem());
+                    String motivo = c.motivo() == null || c.motivo().isBlank() ? "(sem motivo)" : c.motivo();
+                    r.motivos.merge(origem + "|" + motivo, new Motivo(origem, motivo, c.quantidade()),
+                            (a, b) -> new Motivo(a.origem(), a.motivo(), a.quantidade() + b.quantidade()));
+                }
+            }
+        }
+        // total = concluídos + cancelados (todas as origens), pelo Analytics
+        relatorios.forEach((m, r) -> {
+            int[] an = analytics.get(m);
+            r.total = an == null ? r.cancelados : an[0] + an[1];
+        });
+        for (Map.Entry<String, int[]> a : analytics.entrySet()) {
+            relatorios.computeIfAbsent(a.getKey(), k -> {
+                Relatorio r = new Relatorio();
+                r.total = a.getValue()[0] + a.getValue()[1];
+                return r;
+            });
+        }
         Map<String, List<SeloSuperRepository.Nivel>> niveis = repo.niveis(hoje);
         Map<String, SeloSuperRepository.Avaliacao> avaliacoes = repo.avaliacoes();
 
@@ -195,7 +221,7 @@ public class SeloSuperService {
                     : List.of();
             out.add(new LojaSuper(chave, e.getValue(), atual == null ? null : atual.nivel(),
                     atual == null ? null : atual.competencia(), atual != null && !atual.competencia().isBefore(vigente),
-                    hist, prox, ChronoUnit.DAYS.between(hoje, prox), ini, fim, rel == null ? null : rel.ate, cs,
+                    hist, prox, ChronoUnit.DAYS.between(hoje, prox), ini, fim, null, cs,
                     SeloSuperRegras.pior(cs.stream().map(Criterio::farol).toList()), motivos,
                     av == null ? null : av.status(), av == null ? null : av.atualizadoEm()));
         }
@@ -204,10 +230,10 @@ public class SeloSuperService {
 
     static List<Criterio> criterios(int[] analytics, Relatorio rel, SeloSuperRepository.Avaliacao av) {
         List<Criterio> cs = new ArrayList<>();
-        Integer pedidos = analytics != null ? Integer.valueOf(analytics[0]) : rel != null ? Integer.valueOf(rel.concluidos) : null;
+        Integer pedidos = analytics != null ? Integer.valueOf(analytics[0]) : null;
         cs.add(new Criterio("pedidos", "Pedidos concluídos", pedidos == null ? null : BigDecimal.valueOf(pedidos), "pedidos",
                 BigDecimal.valueOf(SeloSuperRegras.MIN_PEDIDOS), "MIN", SeloSuperRegras.minimo(pedidos, SeloSuperRegras.MIN_PEDIDOS),
-                analytics != null ? "Analytics iFood" : rel != null ? "relatório de pedidos" : null, null));
+                analytics != null ? "Analytics iFood" : null, null));
 
         boolean temAv = av != null && "OK".equals(av.status());
         Integer total = temAv ? av.total() : null;
@@ -218,13 +244,13 @@ public class SeloSuperService {
         cs.add(new Criterio("nota", "Nota média", nota, "nota", SeloSuperRegras.MIN_NOTA, "MIN", SeloSuperRegras.nota(nota),
                 temAv ? "API de avaliações iFood" : null, semAvaliacao(av)));
 
-        BigDecimal canc = rel == null ? null : SeloSuperRegras.taxa(rel.canceladosLoja, rel.total);
-        String detCanc = rel == null ? "sem relatório de pedidos no período"
+        boolean temCanc = rel != null && rel.total > 0;
+        BigDecimal canc = temCanc ? SeloSuperRegras.taxa(rel.canceladosLoja, rel.total) : null;
+        String detCanc = !temCanc ? "sem pedidos do Analytics no período"
                 : rel.canceladosLoja + " de " + rel.total + " pedidos cancelados por responsabilidade da loja"
-                + (analytics != null && analytics[0] + analytics[1] > 0
-                ? "; contando todas as origens: " + porcento(SeloSuperRegras.taxa(analytics[1], analytics[0] + analytics[1])) : "");
+                + (rel.cancelados > 0 ? "; contando todas as origens: " + porcento(SeloSuperRegras.taxa(rel.cancelados, rel.total)) : "");
         cs.add(new Criterio("cancelamento", "Cancelamentos evitáveis pela loja", canc, "pct", SeloSuperRegras.MAX_CANCELAMENTO,
-                "MAX", SeloSuperRegras.maximo(canc, SeloSuperRegras.MAX_CANCELAMENTO), rel == null ? null : "relatório de pedidos",
+                "MAX", SeloSuperRegras.maximo(canc, SeloSuperRegras.MAX_CANCELAMENTO), temCanc ? "Analytics iFood" : null,
                 detCanc));
 
         cs.add(new Criterio("erros", "Chamados por erro no pedido", null, "pct", SeloSuperRegras.MAX_ERROS, "MAX", Farol.SEM_DADO,
