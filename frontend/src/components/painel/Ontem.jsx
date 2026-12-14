@@ -50,11 +50,11 @@ function seloRecorde(r, dia) {
 function valorRecorde(r) {
   if (r.indicador === "PEDIDOS") return inteiro(r.valor);
   if (r.indicador === "MENOR_CUSTO") return percentual(r.valor);
-  return reais(r.valor, r.indicador !== "TICKET");
+  return reais(r.valor);
 }
 function anteriorRecorde(r) {
   const v = r.indicador === "PEDIDOS" ? inteiro(r.anterior) : r.indicador === "MENOR_CUSTO" ? percentual(r.anterior)
-    : reais(r.anterior, r.indicador !== "TICKET");
+    : reais(r.anterior);
   return `antes: ${v} em ${ddmm(r.dataAnterior)}${r.tipo === "CARDAPIO" && r.alteracao ? ` · cardápio de ${ddmm(r.alteracao)}` : ""}`;
 }
 
@@ -133,10 +133,10 @@ function DiaLoja({ d, mobile }) {
   const recPor = Object.fromEntries(recs.map((r) => [r.indicador, r]));
   const serie = d.serie || [];
   const cartoes = [
-    { id: "FATURAMENTO", rot: "Faturamento", valor: reais(a.faturamento, true), v: sem?.varFaturamento, s: serie.map((x) => x.faturamento) },
+    { id: "FATURAMENTO", rot: "Faturamento", valor: reais(a.faturamento), v: sem?.varFaturamento, s: serie.map((x) => x.faturamento) },
     { id: "PEDIDOS", rot: "Pedidos", valor: inteiro(a.pedidos), v: sem?.varPedidos, s: serie.map((x) => x.pedidos) },
     { id: "TICKET", rot: "Ticket médio", valor: reais(a.ticket), v: sem?.varTicket, s: serie.map((x) => x.ticket) },
-    { id: "REPASSE", rot: "Repasse", valor: reais(a.repasse, true), v: sem?.varRepasse, s: serie.map((x) => x.repasse) },
+    { id: "REPASSE", rot: "Repasse", valor: reais(a.repasse), v: sem?.varRepasse, s: serie.map((x) => x.repasse) },
   ];
   const ds = diaSemana(d.dia);
 
@@ -203,7 +203,7 @@ function DiaLoja({ d, mobile }) {
               <div key={c.id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
                 <div>
                   <p style={{ margin: 0, fontSize: 14, fontWeight: 600 }}>{c.id === "MEDIA4" ? `${c.rotulo} (${ds}s)` : `${c.rotulo} (mesmo dia da semana)`}</p>
-                  <p style={{ margin: 0, fontSize: 12, color: cor.textoSuave }}>{c.data ? `${ddmm(c.data)}${c.id === "ANO" ? `/${c.data.slice(0, 4)}` : ""} · ` : ""}{reais(c.faturamento, true)}</p>
+                  <p style={{ margin: 0, fontSize: 12, color: cor.textoSuave }}>{c.data ? `${ddmm(c.data)}${c.id === "ANO" ? `/${c.data.slice(0, 4)}` : ""} · ` : ""}{reais(c.faturamento)}</p>
                 </div>
                 <Variacao v={c.varFaturamento} />
               </div>
@@ -266,7 +266,7 @@ function CustoDia({ c, mes, recorde }) {
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 10 }}>
         <div>
           <h2 style={h2}>Custo do iFood</h2>
-          <p style={{ margin: "2px 0 0", fontSize: 13, color: cor.textoSuave }}>Do valor vendido, quanto ficou com o iFood</p>
+          <p style={{ margin: "2px 0 0", fontSize: 13, color: cor.textoSuave }}>Do valor dos itens vendidos, quanto não ficou com a loja</p>
           {recorde && <div style={{ marginTop: 6 }}><SeloOuro><Trofeu tamanho={12} /> Menor custo {recorde.tipo === "HISTORICO" ? "da história" : "recorde"}</SeloOuro></div>}
         </div>
         <div style={{ textAlign: "right" }}>
@@ -285,22 +285,25 @@ function CustoDia({ c, mes, recorde }) {
       </div>
 
       <div style={{ display: "grid", gap: 9, marginTop: 16, fontSize: 13 }}>
-        <LinhaCascata rot="Valor vendido" valor={reais(c.bruto, true)} largura={100} esquerda={0} corBarra={cor.marrom} forte />
+        <LinhaCascata rot="Valor dos itens" valor={reais(c.bruto)} largura={100} esquerda={0} corBarra={cor.marrom} forte />
         {linhas.map((l) => {
           const v = Number(l.v) || 0;
           const larg = (Math.abs(v) / bruto) * 100;
           const esq = v < 0 ? 100 - acumulado - larg : 100 - acumulado;
           acumulado += v < 0 ? larg : -larg;
-          if (Math.abs(v) < 0.5) return null;
-          return <LinhaCascata key={l.rot} rot={l.rot} valor={`${v < 0 ? "−" : "+"} ${reais(Math.abs(v), true)}`}
+          if (Math.abs(v) < 0.005) return null;
+          return <LinhaCascata key={l.rot} rot={l.rot} valor={`${v < 0 ? "−" : "+"} ${reais(Math.abs(v))}`}
                                largura={larg} esquerda={Math.max(0, esq)} corBarra={v < 0 ? l.cor : VERDE} />;
         })}
         <div style={{ borderTop: `1px solid ${cor.borda}`, paddingTop: 9 }}>
-          <LinhaCascata rot="Repasse" valor={reais(c.repasse, true)} largura={(Number(c.repasse) / bruto) * 100} esquerda={0} corBarra={cor.destaque} forte />
+          <LinhaCascata rot="Repasse" valor={reais(c.repasse)} largura={(Number(c.repasse) / bruto) * 100} esquerda={0} corBarra={cor.destaque} forte />
         </div>
       </div>
       <p style={{ margin: "12px 0 0", fontSize: 12, color: cor.textoSuave }}>
-        Pela API financeira do iFood, {inteiro(c.comValor)} pedidos. Fora daqui: anúncios, mensalidade e antecipação.
+        Custo = 1 − repasse ÷ valor dos itens ({reais(c.repasse)} ÷ {reais(c.bruto)}). A base é o valor dos itens, não o
+        faturamento: o faturamento soma a entrega paga pelo cliente e já desconta o cupom da loja.
+        Pela API financeira do iFood, {Number(c.comValor) < Number(c.pedidos) ? `${inteiro(c.comValor)} de ${inteiro(c.pedidos)}` : inteiro(c.comValor)} pedidos
+        {Number(c.comValor) < Number(c.pedidos) ? " (o resto o iFood ainda não fechou)" : ""}. Fora daqui: anúncios, mensalidade e antecipação.
       </p>
     </section>
   );
@@ -363,16 +366,16 @@ function MesAteAgora({ m, dia }) {
       <h2 style={h2}>{mesNome.charAt(0).toUpperCase() + mesNome.slice(1)} até agora</h2>
       <p style={{ margin: "2px 0 12px", fontSize: 13, color: cor.textoSuave }}>1 a {m.dias} de {mesNome}, contra o mesmo trecho de {mesAnt}</p>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: 8 }}>
-        <p style={{ margin: 0, fontSize: 26, fontWeight: 800 }}>{reais(m.acumulado, true)}</p>
+        <p style={{ margin: 0, fontSize: 26, fontWeight: 800 }}>{reais(m.acumulado)}</p>
         <Variacao v={m.variacao} />
       </div>
-      {!vazio(m.anterior) && <p style={{ margin: "2px 0 0", fontSize: 13, color: cor.textoSuave }}>{mesAnt.charAt(0).toUpperCase() + mesAnt.slice(1)} no mesmo período: {reais(m.anterior, true)}</p>}
+      {!vazio(m.anterior) && <p style={{ margin: "2px 0 0", fontSize: 13, color: cor.textoSuave }}>{mesAnt.charAt(0).toUpperCase() + mesAnt.slice(1)} no mesmo período: {reais(m.anterior)}</p>}
       <div style={{ height: 10, background: "var(--rz-campo)", border: `1px solid ${cor.borda}`, borderRadius: 999, margin: "14px 0 6px" }}>
         <div style={{ width: `${(m.dias / m.diasNoMes) * 100}%`, height: "100%", background: cor.destaque, borderRadius: 999 }} />
       </div>
       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: cor.textoSuave, gap: 8, flexWrap: "wrap" }}>
         <span>{m.dias} de {m.diasNoMes} dias</span>
-        <span>Projeção do mês: <b style={{ color: cor.texto }}>{reais(m.projecao, true)}</b></span>
+        <span>Projeção do mês: <b style={{ color: cor.texto }}>{reais(m.projecao)}</b></span>
       </div>
     </section>
   );
@@ -494,12 +497,12 @@ function CarteiraDia({ d, onAbrir, mobile }) {
                 <tr key={l.chave} onClick={() => onAbrir(l.chave)} style={{ cursor: "pointer", background: l.recordes.length ? "#FFFBF0" : undefined,
                                                                              color: l.recordes.length ? "#2A2019" : undefined }}>
                   <td style={{ ...td, textAlign: "left", fontWeight: 600 }}>{l.nome}</td>
-                  <td style={td}>{reais(l.faturamento, true)}</td>
+                  <td style={td}>{reais(l.faturamento)}</td>
                   <td style={td}><Variacao v={l.varFaturamento} /></td>
                   <td style={td}>{inteiro(l.pedidos)}</td>
                   <td style={td}>{reais(l.ticket)}</td>
                   <td style={{ ...td, color: Number(l.custo) > 0.35 ? VERMELHO : undefined, fontWeight: Number(l.custo) > 0.35 ? 700 : undefined }}>{percentual(l.custo)}</td>
-                  <td style={td}>{reais(l.repasse, true)}</td>
+                  <td style={td}>{reais(l.repasse)}</td>
                   <td style={td}>
                     {l.recordes.length > 0 ? <SeloOuro><Trofeu tamanho={12} /> {l.recordes.length === 1 ? "recorde" : `${l.recordes.length} recordes`}</SeloOuro>
                       : l.alertas.length > 0 ? <span style={{ color: VERMELHO, fontSize: 13 }}>{l.alertas.map((a) => ALERTAS[a]).join(", ")}</span> : null}
