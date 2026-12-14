@@ -28,11 +28,13 @@ public class FinanceiroIfoodRepository {
     @Transactional
     public void salvarVendas(String merchantId, List<LeitorFinanceiro.Venda> vendas) {
         for (LeitorFinanceiro.Venda v : vendas) {
+            SuperVenda.Classificacao sv = v.superVenda() == null ? SuperVenda.Classificacao.NADA : v.superVenda();
             jdbc.update("""
                     INSERT INTO ifood_fin_venda (merchant_id, sale_id, short_id, criado_em, dia, status, canal, tipo_entrega,
                         itens, taxa_entrega, taxa_servico, beneficio_ifood, beneficio_loja, beneficio_outros, comissao,
-                        taxa_pagamento, outros, saldo, pagamento, responsavel, repasse_previsto, json, atualizado_em)
-                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, now())
+                        taxa_pagamento, outros, saldo, pagamento, responsavel, repasse_previsto, json, atualizado_em,
+                        super_cancelamento, super_chamado, super_codigo, super_entregue, super_valor, super_versao)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, now(), ?,?,?,?,?,?)
                     ON CONFLICT (merchant_id, sale_id) DO UPDATE SET short_id = EXCLUDED.short_id, criado_em = EXCLUDED.criado_em,
                         dia = EXCLUDED.dia, status = EXCLUDED.status, canal = EXCLUDED.canal, tipo_entrega = EXCLUDED.tipo_entrega,
                         itens = EXCLUDED.itens, taxa_entrega = EXCLUDED.taxa_entrega, taxa_servico = EXCLUDED.taxa_servico,
@@ -40,13 +42,19 @@ public class FinanceiroIfoodRepository {
                         beneficio_outros = EXCLUDED.beneficio_outros, comissao = EXCLUDED.comissao,
                         taxa_pagamento = EXCLUDED.taxa_pagamento, outros = EXCLUDED.outros, saldo = EXCLUDED.saldo,
                         pagamento = EXCLUDED.pagamento, responsavel = EXCLUDED.responsavel,
-                        repasse_previsto = EXCLUDED.repasse_previsto, json = EXCLUDED.json, atualizado_em = now()
-                    WHERE (ifood_fin_venda.status, ifood_fin_venda.itens, ifood_fin_venda.saldo, ifood_fin_venda.repasse_previsto)
-                      IS DISTINCT FROM (EXCLUDED.status, EXCLUDED.itens, EXCLUDED.saldo, EXCLUDED.repasse_previsto)""",
+                        repasse_previsto = EXCLUDED.repasse_previsto, json = EXCLUDED.json, atualizado_em = now(),
+                        super_cancelamento = EXCLUDED.super_cancelamento, super_chamado = EXCLUDED.super_chamado,
+                        super_codigo = EXCLUDED.super_codigo, super_entregue = EXCLUDED.super_entregue,
+                        super_valor = EXCLUDED.super_valor, super_versao = EXCLUDED.super_versao
+                    WHERE (ifood_fin_venda.status, ifood_fin_venda.itens, ifood_fin_venda.saldo, ifood_fin_venda.repasse_previsto,
+                           ifood_fin_venda.super_cancelamento, ifood_fin_venda.super_chamado, ifood_fin_venda.super_versao)
+                      IS DISTINCT FROM (EXCLUDED.status, EXCLUDED.itens, EXCLUDED.saldo, EXCLUDED.repasse_previsto,
+                           EXCLUDED.super_cancelamento, EXCLUDED.super_chamado, EXCLUDED.super_versao)""",
                     merchantId, v.saleId(), v.shortId(), v.criadoEm(), d(v.dia()), v.status(), v.canal(), v.tipoEntrega(),
                     v.itens(), v.taxaEntrega(), v.taxaServico(), v.beneficioIfood(), v.beneficioLoja(),
                     v.beneficioOutros(), v.comissao(), v.taxaPagamento(), v.outros(), v.saldo(), v.pagamento(),
-                    v.responsavel(), d(v.repassePrevisto()), v.json());
+                    v.responsavel(), d(v.repassePrevisto()), v.json(), sv.cancelamento(), sv.chamado(), sv.codigo(),
+                    sv.entregue(), sv.valor(), SuperVenda.VERSAO);
         }
     }
 
@@ -498,5 +506,68 @@ public class FinanceiroIfoodRepository {
                     out.put(rs.getInt(1), rs.getInt(2));
                 }, args.toArray());
         return out;
+    }
+
+    // ------------------------------------------------------------------ Super (cancelamentos e chamados da API Sales)
+
+    public record VendaParaClassificar(String merchantId, String saleId, String json) {
+    }
+
+    /** Vendas desde a data ainda não classificadas pela versão atual da regra do Super. */
+    public List<VendaParaClassificar> vendasParaClassificar(LocalDate desde, int limite) {
+        return jdbc.query("""
+                SELECT merchant_id, sale_id, json FROM ifood_fin_venda
+                WHERE dia >= ? AND (super_versao IS NULL OR super_versao < ?) LIMIT ?""",
+                (rs, i) -> new VendaParaClassificar(rs.getString(1), rs.getString(2), rs.getString(3)),
+                Date.valueOf(desde), SuperVenda.VERSAO, limite);
+    }
+
+    public void gravarClassificacoes(List<VendaParaClassificar> vendas, List<SuperVenda.Classificacao> cs) {
+        List<Object[]> args = new java.util.ArrayList<>();
+        for (int i = 0; i < vendas.size(); i++) {
+            SuperVenda.Classificacao c = cs.get(i);
+            args.add(new Object[]{c.cancelamento(), c.chamado(), c.codigo(), c.entregue(), c.valor(), SuperVenda.VERSAO,
+                    vendas.get(i).merchantId(), vendas.get(i).saleId()});
+        }
+        jdbc.batchUpdate("""
+                UPDATE ifood_fin_venda SET super_cancelamento = ?, super_chamado = ?, super_codigo = ?, super_entregue = ?,
+                    super_valor = ?, super_versao = ? WHERE merchant_id = ? AND sale_id = ?""", args);
+    }
+
+    /** Por loja na janela: [todos os pedidos, cancelamentos do Super, chamados (teto), vendas ainda sem classificar]. */
+    public Map<String, int[]> contagemSuper(java.util.Collection<String> merchants, LocalDate de, LocalDate ate) {
+        Map<String, int[]> out = new java.util.HashMap<>();
+        List<Object> args = new java.util.ArrayList<>(List.of(Date.valueOf(de), Date.valueOf(ate)));
+        String filtro = "";
+        if (merchants != null) {
+            if (merchants.isEmpty()) {
+                return out;
+            }
+            filtro = " AND merchant_id IN (" + String.join(",", java.util.Collections.nCopies(merchants.size(), "?")) + ")";
+            args.addAll(merchants);
+        }
+        jdbc.query("SELECT merchant_id, count(*), count(*) FILTER (WHERE super_cancelamento),"
+                + " count(*) FILTER (WHERE super_chamado), count(*) FILTER (WHERE super_versao IS NULL OR super_versao < "
+                + SuperVenda.VERSAO + ") FROM ifood_fin_venda WHERE dia BETWEEN ? AND ?" + filtro + " GROUP BY merchant_id",
+                rs -> {
+                    out.put(rs.getString(1), new int[]{rs.getInt(2), rs.getInt(3), rs.getInt(4), rs.getInt(5)});
+                }, args.toArray());
+        return out;
+    }
+
+    public record PedidoSuper(String pedido, OffsetDateTime hora, boolean cancelado, boolean entregue, String codigo,
+                              BigDecimal valor, boolean cancelamento, boolean chamado) {
+    }
+
+    /** Os pedidos de uma loja que contam (ou podem contar) para o Super na janela, do mais recente ao mais antigo. */
+    public List<PedidoSuper> pedidosSuper(String merchantId, LocalDate de, LocalDate ate) {
+        return jdbc.query("""
+                SELECT short_id, criado_em, status, super_entregue, super_codigo, super_valor, super_cancelamento, super_chamado
+                FROM ifood_fin_venda WHERE merchant_id = ? AND dia BETWEEN ? AND ? AND (super_cancelamento OR super_chamado)
+                ORDER BY criado_em DESC""",
+                (rs, i) -> new PedidoSuper(rs.getString(1), rs.getObject(2, OffsetDateTime.class),
+                        "CANCELLED".equals(rs.getString(3)), rs.getBoolean(4), rs.getString(5), rs.getBigDecimal(6),
+                        rs.getBoolean(7), rs.getBoolean(8)),
+                merchantId, Date.valueOf(de), Date.valueOf(ate));
     }
 }

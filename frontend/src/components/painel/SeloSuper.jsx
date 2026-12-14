@@ -3,6 +3,7 @@ import { superApi } from "../../services/api";
 import { botao, caixa, campo, cor, dataCurta, inteiro, percentual } from "./fmt";
 
 // Selo Super do iFood: o selo é o nível 5; o status muda todo dia 10, olhando os últimos 3 meses.
+// Como a página do Super do Portal: 3 indicadores (avaliações, cancelamentos, pedidos com chamados); o nível é o pior dos 3.
 
 const FAROIS = {
   VERDE: { cor: "#2E8B57", rotulo: "Dentro da meta", curto: "OK" },
@@ -23,7 +24,7 @@ function valorCriterio(c) {
 function metaCriterio(c) {
   const v = c.unidade === "pct" ? percentual(c.meta, c.meta < 0.02 ? 0 : 1)
     : c.unidade === "nota" ? Number(c.meta).toLocaleString("pt-BR", { minimumFractionDigits: 1 }) : inteiro(c.meta);
-  return c.regra === "MIN" ? `mín. ${v}` : `máx. ${v}`;
+  return c.regra === "MAX" ? `máx. ${v}` : `mín. ${v}`;
 }
 
 export function Farol({ farol, comTexto = false, tamanho = 10 }) {
@@ -70,11 +71,11 @@ function quando(dias) {
   return `em ${dias} dias`;
 }
 
-/** Cartão do boletim: nível registrado + faróis dos critérios do nível 5. */
+/** Cartão do boletim: nível registrado, previsão do próximo e os 3 indicadores do Super. */
 export function SuperLoja({ chave }) {
   const [dados, setDados] = useState(null);
   const [erro, setErro] = useState("");
-  const [verMotivos, setVerMotivos] = useState(false);
+  const [verPedidos, setVerPedidos] = useState(false);
   useEffect(() => {
     let vivo = true;
     superApi.loja(chave)
@@ -86,27 +87,39 @@ export function SuperLoja({ chave }) {
   if (erro) return <div style={{ ...caixa, color: cor.ruim, fontSize: 13 }}>{erro}</div>;
   if (!dados) return <div style={{ ...caixa, color: cor.textoSuave, fontSize: 13 }}>Carregando o Super…</div>;
   const sit = resumoSituacao(dados.criterios);
+  const requisitos = dados.criterios.filter((c) => c.regra === "REQ");
+  const indicadores = dados.criterios.filter((c) => c.regra !== "REQ");
+  const pedidos = dados.pedidos || [];
+  const nCanc = pedidos.filter((p) => p.cancelamento).length;
   return (
     <div style={{ ...caixa, minWidth: 0, display: "grid", gap: 14 }}>
       <div style={{ display: "flex", alignItems: "baseline", gap: "4px 10px", flexWrap: "wrap" }}>
         <span style={{ fontWeight: 700 }}>Selo Super (iFood)</span>
-        <span style={{ fontSize: 12, color: cor.textoSuave }}>o selo vem no nível 5; o iFood atualiza todo dia 10</span>
+        <span style={{ fontSize: 12, color: cor.textoSuave }}>o selo vem no nível 5; o iFood avalia todo dia 10</span>
       </div>
 
       <div style={{ display: "flex", gap: "12px 28px", flexWrap: "wrap", alignItems: "center" }}>
         <div style={{ display: "grid", gap: 4 }}>
-          <span style={{ fontSize: 11, letterSpacing: ".05em", textTransform: "uppercase", color: cor.textoSuave }}>Nível no Portal</span>
+          <span style={rotuloTopo}>Nível no Portal</span>
           <Nivel nivel={dados.nivel} />
           <span style={{ fontSize: 12, color: cor.textoSuave }}>
             {dados.nivel == null ? "ainda não registrado pela equipe"
-              : dados.nivelEmDia ? `atualização de ${dataCurta(dados.competenciaNivel)}`
-                : `de ${dataCurta(dados.competenciaNivel)}; falta registrar o da última atualização`}
+              : dados.nivelEmDia ? `avaliação de ${dataCurta(dados.competenciaNivel)}`
+                : `de ${dataCurta(dados.competenciaNivel)}; falta registrar o da última avaliação`}
           </span>
         </div>
         <div style={{ display: "grid", gap: 4 }}>
-          <span style={{ fontSize: 11, letterSpacing: ".05em", textTransform: "uppercase", color: cor.textoSuave }}>Próxima atualização</span>
+          <span style={rotuloTopo}>Previsão hoje</span>
+          {dados.elegivel ? <Nivel nivel={dados.nivelPrevisto} />
+            : <span style={{ fontWeight: 700, fontSize: 15 }}>Fora do programa</span>}
+          <span style={{ fontSize: 12, color: cor.textoSuave }}>
+            {dados.elegivel ? "se os números continuarem assim" : "precisa de 180 pedidos e 40 avaliações nos 3 meses"}
+          </span>
+        </div>
+        <div style={{ display: "grid", gap: 4 }}>
+          <span style={rotuloTopo}>Próxima avaliação</span>
           <span style={{ fontWeight: 700, fontSize: 15 }}>{dataCurta(dados.proximaAtualizacao)} <span style={{ fontWeight: 400, color: cor.textoSuave, fontSize: 13 }}>({quando(dados.diasParaAtualizacao)})</span></span>
-          <span style={{ fontSize: 12, color: cor.textoSuave }}>conta os últimos 3 meses</span>
+          <span style={{ fontSize: 12, color: cor.textoSuave }}>conta os 3 últimos meses fechados</span>
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "flex-start", flex: "1 1 260px", background: cor.campo, borderRadius: 8, padding: "8px 10px", fontSize: 13 }}>
           <span style={{ paddingTop: 3 }}><Farol farol={sit.farol} /></span>
@@ -114,8 +127,8 @@ export function SuperLoja({ chave }) {
         </div>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(190px, 100%), 1fr))", gap: 10 }}>
-        {dados.criterios.map((c) => {
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(200px, 100%), 1fr))", gap: 10 }}>
+        {indicadores.map((c) => {
           const f = FAROIS[c.farol] || FAROIS.SEM_DADO;
           return (
             <div key={c.id} style={{ border: `1px solid ${c.farol === "VERMELHO" ? f.cor : cor.borda}`, borderRadius: 10, padding: "10px 12px",
@@ -124,40 +137,80 @@ export function SuperLoja({ chave }) {
                 <span style={{ fontSize: 12, color: cor.textoSuave }}>{c.nome}</span>
                 <Farol farol={c.farol} comTexto />
               </div>
-              <div style={{ fontSize: 20, fontWeight: 700 }}>{valorCriterio(c)}</div>
-              <div style={{ fontSize: 12, color: cor.textoSuave }}>meta: {metaCriterio(c)}</div>
+              <div style={{ display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" }}>
+                <span style={{ fontSize: 20, fontWeight: 700 }}>{c.id === "chamados" && c.valor != null ? "até " : ""}{valorCriterio(c)}</span>
+                {c.nivel != null && <span style={{ fontSize: 12, color: cor.textoSuave }}>{c.nivel === NIVEL_SUPER ? "nível Super" : `nível ${c.nivel}`}</span>}
+              </div>
+              <div style={{ fontSize: 12, color: cor.textoSuave }}>Super: {metaCriterio(c)}</div>
               {c.detalhe && <div style={{ fontSize: 11, color: cor.textoSuave, lineHeight: 1.35 }}>{c.detalhe}</div>}
-              {c.id === "cancelamento" && dados.cancelamentosLoja?.length > 0 && (
-                <button type="button" onClick={() => setVerMotivos((v) => !v)}
-                        style={{ justifySelf: "start", background: "none", border: "none", padding: 0, cursor: "pointer", color: cor.destaque, fontSize: 12, fontWeight: 600 }}>
-                  {verMotivos ? "esconder motivos ▴" : "ver motivos ▾"}
-                </button>
-              )}
-              {c.id === "cancelamento" && verMotivos && (
-                <ul style={{ margin: 0, paddingLeft: 16, fontSize: 12, display: "grid", gap: 2 }}>
-                  {dados.cancelamentosLoja.map((m) => <li key={`${m.origem}-${m.motivo}`}>{m.origem ? `${m.origem} · ` : ""}{m.motivo} <b>({m.quantidade})</b></li>)}
-                </ul>
-              )}
             </div>
           );
         })}
       </div>
 
+      <div style={{ display: "flex", gap: "6px 18px", flexWrap: "wrap", fontSize: 12, color: cor.textoSuave }}>
+        <span>Para entrar no programa:</span>
+        {requisitos.map((c) => (
+          <span key={c.id} style={{ display: "inline-flex", alignItems: "center", gap: 6 }} title={c.detalhe || ""}>
+            <Farol farol={c.farol} tamanho={8} /> {c.nome}: <b style={{ color: cor.texto }}>{valorCriterio(c)}</b> ({metaCriterio(c)})
+          </span>
+        ))}
+      </div>
+
+      {pedidos.length > 0 && (
+        <div style={{ display: "grid", gap: 8 }}>
+          <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); setVerPedidos((v) => !v); }}
+                  style={{ justifySelf: "start", background: "none", border: "none", padding: 0, cursor: "pointer", color: cor.destaque, fontSize: 13, fontWeight: 600 }}>
+            {verPedidos ? "esconder pedidos ▴" : `ver os pedidos que contam (${nCanc} cancelamento${nCanc === 1 ? "" : "s"}, até ${pedidos.filter((p) => p.chamado).length} chamado${pedidos.filter((p) => p.chamado).length === 1 ? "" : "s"}) ▾`}
+          </button>
+          {verPedidos && (
+            <div style={{ overflowX: "auto" }}>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12, minWidth: 560 }}>
+                <thead>
+                  <tr style={{ color: cor.textoSuave, textAlign: "left" }}>
+                    <th style={thP}>Pedido</th><th style={thP}>Data</th><th style={thP}>Conta como</th>
+                    <th style={thP}>Motivo</th><th style={thP}>Quando</th><th style={{ ...thP, textAlign: "right" }}>Reembolso</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pedidos.map((p, i) => (
+                    <tr key={`${p.pedido}-${i}`} style={{ borderTop: `1px solid ${cor.borda}` }}>
+                      <td style={tdP}><b>{p.pedido}</b></td>
+                      <td style={tdP}>{p.hora ? dataCurta(p.hora.slice(0, 10)) : "—"}</td>
+                      <td style={tdP}>{[p.cancelamento && "cancelamento", p.chamado && "chamado"].filter(Boolean).join(" + ")}</td>
+                      <td style={tdP}>{p.motivo}</td>
+                      <td style={tdP}>{p.quando}</td>
+                      <td style={{ ...tdP, textAlign: "right", whiteSpace: "nowrap" }}>{p.valor != null ? Number(p.valor).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }) : "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
       <div style={{ fontSize: 12, color: cor.textoSuave }}>
-        Janela: {dataCurta(dados.janelaInicio)} a {dataCurta(dados.janelaFim)} (90 dias até ontem)
-        {" "}· cancelamentos por motivo pelo Analytics do iFood.
-        Os faróis são a nossa leitura dos critérios publicados pelo iFood; o nível oficial é o da página do Super no Portal do Parceiro.
+        Período: {dataCurta(dados.janelaInicio)} a {dataCurta(dados.janelaFim)}, sobre todos os pedidos (concluídos e cancelados), como a página do Super mostra.
+        {" "}Cancelamentos e chamados lidos dos pedidos pela API de vendas do iFood; chamados são um teto (o Portal costuma mostrar menos).
+        {dados.classificando > 0 && ` Ainda classificando ${inteiro(dados.classificando)} pedidos; recarregue em alguns minutos.`}
+        {" "}O nível oficial é o do Portal do Parceiro.
       </div>
     </div>
   );
 }
+
+const rotuloTopo = { fontSize: 11, letterSpacing: ".05em", textTransform: "uppercase", color: cor.textoSuave };
+const thP = { padding: "6px 8px", fontWeight: 600, whiteSpace: "nowrap" };
+const tdP = { padding: "6px 8px", verticalAlign: "top" };
 
 const ORDEM_FAROL = { VERMELHO: 0, AMARELO: 1, VERDE: 2, SEM_DADO: 3 };
 const COLUNAS = [
   { id: "pedidos", rotulo: "Pedidos" },
   { id: "avaliacoes", rotulo: "Avaliações" },
   { id: "nota", rotulo: "Nota" },
-  { id: "cancelamento", rotulo: "Cancel. loja" },
+  { id: "cancelamento", rotulo: "Cancelam." },
+  { id: "chamados", rotulo: "Chamados (teto)" },
 ];
 
 /** Aba da equipe: todas as lojas iFood, com o nível do dia 10 para registrar e os faróis de cada critério. */
@@ -255,12 +308,13 @@ export function AbaSuper({ onAbrirLoja, mobile }) {
       {erro && <div style={{ fontSize: 13, color: cor.ruim }}>{erro}</div>}
 
       <div style={{ ...caixa, padding: 0, overflowX: "auto" }}>
-        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, minWidth: mobile ? 720 : undefined }}>
+        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, minWidth: mobile ? 880 : undefined }}>
           <thead>
             <tr style={{ color: cor.textoSuave, fontSize: 12, textAlign: "left" }}>
               <th style={th}>Loja</th>
               <th style={th}>Nível em {dataCurta(dados.competenciaVigente)}</th>
               {COLUNAS.map((c) => <th key={c.id} style={{ ...th, textAlign: "right" }}>{c.rotulo}</th>)}
+              <th style={th}>Previsão</th>
               <th style={th}>Situação</th>
             </tr>
           </thead>
@@ -298,20 +352,21 @@ export function AbaSuper({ onAbrirLoja, mobile }) {
                       </td>
                     );
                   })}
+                  <td style={{ ...td, whiteSpace: "nowrap" }}>{l.elegivel ? <Nivel nivel={l.nivelPrevisto} pequeno /> : <span style={{ fontSize: 12, color: cor.textoSuave }}>fora do programa</span>}</td>
                   <td style={td}><Farol farol={l.situacao} comTexto /></td>
                 </tr>
               );
             })}
             {!lojas.length && (
-              <tr><td colSpan={3 + COLUNAS.length} style={{ ...td, color: cor.textoSuave }}>Nenhuma loja neste filtro.</td></tr>
+              <tr><td colSpan={4 + COLUNAS.length} style={{ ...td, color: cor.textoSuave }}>Nenhuma loja neste filtro.</td></tr>
             )}
           </tbody>
         </table>
       </div>
       <div style={{ fontSize: 12, color: cor.textoSuave }}>
-        Janela de {dataCurta(dados.janelaInicio)} a {dataCurta(dados.janelaFim)}. Metas do nível 5: 180 pedidos, 40 avaliações, nota 4,7,
-        até 1% de cancelamentos evitáveis pela loja e até 2,5% de chamados por erro (este último o iFood não informa por API).
-        Registre o nível de cada loja depois do dia 10, conferindo na página do Super no Portal do Parceiro.
+        Período de {dataCurta(dados.janelaInicio)} a {dataCurta(dados.janelaFim)}, como a página do Super mostra. Para entrar no programa:
+        180 pedidos e 40 avaliações. Super (nível 5): nota a partir de 4,7, até 1% de cancelamentos e até 2,5% de pedidos com chamados;
+        o nível é o pior dos 3. Chamados aqui são um teto. Registre o nível de cada loja depois do dia 10, conferindo no Portal do Parceiro.
       </div>
     </div>
   );

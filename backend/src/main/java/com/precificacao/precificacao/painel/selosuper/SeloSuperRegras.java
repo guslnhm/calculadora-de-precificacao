@@ -10,10 +10,18 @@ import java.util.Locale;
 /**
  * Regras do Super do iFood (programa de reconhecimento; o selo é o nível 5).
  *
- * Critérios publicados pelo iFood para o nível 5, olhando os últimos 3 meses:
- * pelo menos 180 pedidos concluídos e 40 avaliações, nota média ≥ 4,7, cancelamentos evitáveis pela loja ≤ 1%
- * e chamados por erro no pedido ≤ 2,5%. O status muda todo dia 10. Os números podem mudar: a página do Super
- * no Portal do Parceiro é a referência.
+ * Como a página do Super no Portal do Parceiro mostra (dez/2026): para entrar no programa, 180 pedidos e 40 avaliações
+ * nos últimos 3 meses; depois, 3 indicadores com 5 níveis cada, e o nível da loja é o pior dos 3:
+ *
+ *   nível   avaliações   cancelamentos   chamados
+ *   5 Super  ≥ 4,7        até 1%          até 2,5%
+ *   4        4,6          até 3%          até 3%
+ *   3        4,3 a 4,5    até 6%          até 4,5%
+ *   2        3,9 a 4,2    até 9%          até 10%
+ *   1        < 3,9        acima de 9%     acima de 10%
+ *
+ * A avaliação oficial é todo dia 10, com os 3 meses fechados; entre uma e outra o Portal mostra a previsão com os 3
+ * meses que incluem o atual (do dia 1 do mês retrasado até a última atualização), sobre todos os pedidos.
  *
  * Faróis: VERDE cumpre com folga, AMARELO cumpre por pouco (ou está logo abaixo do mínimo de volume),
  * VERMELHO não cumpre, SEM_DADO quando não há fonte.
@@ -44,6 +52,70 @@ public final class SeloSuperRegras {
     public static LocalDate competenciaVigente(LocalDate hoje) {
         LocalDate deste = hoje.withDayOfMonth(DIA_ATUALIZACAO);
         return hoje.isBefore(deste) ? deste.minusMonths(1) : deste;
+    }
+
+    /** Início da janela que o Portal mostra: dia 1 do mês retrasado (em 14/12, 01/10). */
+    public static LocalDate inicioJanela(LocalDate hoje) {
+        return hoje.withDayOfMonth(1).minusMonths(2);
+    }
+
+    /** Requisito de volume para entrar no programa: mesmo farol do mínimo. */
+    public static Farol requisito(Integer valor, int minimo) {
+        return minimo(valor, minimo);
+    }
+
+    /** Nível (1 a 5) pela nota, arredondada como o Portal mostra (uma casa). */
+    public static Integer nivelNota(BigDecimal nota) {
+        if (nota == null) {
+            return null;
+        }
+        BigDecimal n = nota.setScale(1, RoundingMode.HALF_UP);
+        if (n.compareTo(MIN_NOTA) >= 0) {
+            return 5;
+        }
+        if (n.compareTo(new BigDecimal("4.6")) >= 0) {
+            return 4;
+        }
+        if (n.compareTo(new BigDecimal("4.3")) >= 0) {
+            return 3;
+        }
+        return n.compareTo(new BigDecimal("3.9")) >= 0 ? 2 : 1;
+    }
+
+    public static Integer nivelCancelamento(BigDecimal taxa) {
+        return nivelPorFaixas(taxa, "0.01", "0.03", "0.06", "0.09");
+    }
+
+    public static Integer nivelChamados(BigDecimal taxa) {
+        return nivelPorFaixas(taxa, "0.025", "0.03", "0.045", "0.10");
+    }
+
+    private static Integer nivelPorFaixas(BigDecimal taxa, String... limites) {
+        if (taxa == null) {
+            return null;
+        }
+        for (int i = 0; i < limites.length; i++) {
+            if (taxa.compareTo(new BigDecimal(limites[i])) <= 0) {
+                return 5 - i;
+            }
+        }
+        return 1;
+    }
+
+    /** Nome de um código de cancelamento que o Analytics ainda não trouxe. */
+    public static String motivoCodigo(String codigo) {
+        if (codigo == null || codigo.isBlank()) {
+            return "sem código";
+        }
+        return switch (codigo) {
+            case "419" -> "Item errado ou faltando (reembolso parcial)";
+            case "412" -> "O pedido veio com itens errados";
+            case "414" -> "Pedido impróprio para consumo";
+            case "417" -> "O pedido veio revirado/violado";
+            case "902" -> "O pedido não foi confirmado pela loja";
+            case "605" -> "A loja está fechada";
+            default -> "código " + codigo;
+        };
     }
 
     /** Mínimo de volume (pedidos, avaliações): amarelo até 10% acima do mínimo, vermelho abaixo dele. */

@@ -31,7 +31,7 @@ public final class LeitorFinanceiro {
                         BigDecimal taxaServico, BigDecimal beneficioIfood, BigDecimal beneficioLoja,
                         BigDecimal beneficioOutros, BigDecimal comissao, BigDecimal taxaPagamento, BigDecimal outros,
                         BigDecimal saldo, String pagamento, String responsavel, LocalDate repassePrevisto,
-                        String json) {
+                        String json, SuperVenda.Classificacao superVenda) {
     }
 
     public static List<Venda> vendas(JsonNode resp) {
@@ -97,7 +97,8 @@ public final class LeitorFinanceiro {
                     completa ? num(g.path("serviceFee")) : null,
                     ifood, loja, outros, comissao, taxaPag, resto,
                     completa ? balanco : null,
-                    String.join(", ", metodos), String.join(", ", resp2), previsto, s.toString()));
+                    String.join(", ", metodos), String.join(", ", resp2), previsto, s.toString(),
+                    SuperVenda.classificar(s)));
         }
         return out;
     }

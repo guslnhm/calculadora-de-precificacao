@@ -85,25 +85,45 @@ class SeloSuperTest {
     }
 
     @Test
-    void criteriosJuntamAsFontes() {
-        SeloSuperService.Relatorio rel = new SeloSuperService.Relatorio();
-        rel.somar("CONCLUIDO", null, null, 395, LocalDate.of(2026, 12, 3));
-        rel.somar("CANCELADO", "LOJA", "Item indisponível", 3, null);
-        rel.somar("CANCELADO", "CLIENTE", "Ninguém poderá receber o pedido", 2, null);
-        var av = new SeloSuperRepository.Avaliacao("m", new BigDecimal("4.82"), 61, "OK", "summary v2.0", null);
-        List<SeloSuperService.Criterio> cs = SeloSuperService.criterios(new int[]{410, 6}, rel, av);
+    void janelaENiveisComoOPortal() {
+        assertThat(SeloSuperRegras.inicioJanela(LocalDate.of(2026, 12, 14))).isEqualTo(LocalDate.of(2026, 10, 1));
+        assertThat(SeloSuperRegras.inicioJanela(LocalDate.of(2027, 1, 1))).isEqualTo(LocalDate.of(2026, 11, 1));
+        assertThat(SeloSuperRegras.nivelNota(new BigDecimal("4.66"))).isEqualTo(5); // o Portal mostra 4,7
+        assertThat(SeloSuperRegras.nivelNota(new BigDecimal("4.6"))).isEqualTo(4);
+        assertThat(SeloSuperRegras.nivelNota(new BigDecimal("4.5"))).isEqualTo(3);
+        assertThat(SeloSuperRegras.nivelNota(new BigDecimal("3.8"))).isEqualTo(1);
+        assertThat(SeloSuperRegras.nivelCancelamento(new BigDecimal("0.0248"))).isEqualTo(4); // Ceilândia: 2,48%
+        assertThat(SeloSuperRegras.nivelCancelamento(new BigDecimal("0.0013"))).isEqualTo(5);
+        assertThat(SeloSuperRegras.nivelCancelamento(new BigDecimal("0.0950"))).isEqualTo(1);
+        assertThat(SeloSuperRegras.nivelChamados(new BigDecimal("0.0057"))).isEqualTo(5);
+        assertThat(SeloSuperRegras.nivelChamados(new BigDecimal("0.04"))).isEqualTo(3);
+    }
+
+    @Test
+    void criteriosComoOPortal() {
+        // Ceilândia em 14/12: 13 cancelamentos e 3 chamados em 524 pedidos, nota 4,5
+        var av = new SeloSuperRepository.Avaliacao("m", new BigDecimal("4.5"), 85, "OK", "summary v2.0", null);
+        List<SeloSuperService.Criterio> cs = SeloSuperService.criterios(new SeloSuperService.Contagem(524, 13, 3), av);
         assertThat(cs).extracting(SeloSuperService.Criterio::id)
-                .containsExactly("pedidos", "avaliacoes", "nota", "cancelamento", "erros");
-        assertThat(cs.get(0).valor()).isEqualByComparingTo("410");
-        assertThat(cs.get(0).farol()).isEqualTo(Farol.VERDE);
-        assertThat(cs.get(2).farol()).isEqualTo(Farol.VERDE);
-        assertThat(cs.get(3).valor()).isEqualByComparingTo("0.0075"); // 3 de 400
-        assertThat(cs.get(3).farol()).isEqualTo(Farol.VERDE);
-        assertThat(cs.get(4).farol()).isEqualTo(Farol.SEM_DADO);
-        assertThat(rel.ate).isEqualTo(LocalDate.of(2026, 12, 3));
+                .containsExactly("pedidos", "avaliacoes", "nota", "cancelamento", "chamados");
+        assertThat(cs.get(3).valor()).isEqualByComparingTo("0.0248");
+        assertThat(cs.get(3).nivel()).isEqualTo(4);
+        assertThat(cs.get(3).farol()).isEqualTo(Farol.VERMELHO);
+        assertThat(cs.get(4).valor()).isEqualByComparingTo("0.0057");
+        assertThat(cs.get(4).farol()).isEqualTo(Farol.VERDE);
+        assertThat(SeloSuperService.nivelPrevisto(cs)).isEqualTo(3); // nota 4,5 = nível 3
+
+        // teto de chamados acima da meta: atenção, não "fora"
+        List<SeloSuperService.Criterio> teto = SeloSuperService.criterios(new SeloSuperService.Contagem(400, 0, 12), av);
+        assertThat(teto.get(4).farol()).isEqualTo(Farol.AMARELO);
+
+        // poucos pedidos: fora do programa, sem previsão de nível
+        List<SeloSuperService.Criterio> pouco = SeloSuperService.criterios(new SeloSuperService.Contagem(116, 0, 0), av);
+        assertThat(pouco.get(0).farol()).isEqualTo(Farol.VERMELHO);
+        assertThat(SeloSuperService.nivelPrevisto(pouco)).isNull();
 
         var semAcesso = new SeloSuperRepository.Avaliacao("m", null, null, "SEM_ACESSO", "HTTP 403", null);
-        List<SeloSuperService.Criterio> sem = SeloSuperService.criterios(null, null, semAcesso);
+        List<SeloSuperService.Criterio> sem = SeloSuperService.criterios(null, semAcesso);
         assertThat(sem.get(0).farol()).isEqualTo(Farol.SEM_DADO);
         assertThat(sem.get(2).detalhe()).contains("módulo Review");
     }

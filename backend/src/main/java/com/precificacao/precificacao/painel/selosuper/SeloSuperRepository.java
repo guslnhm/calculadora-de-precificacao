@@ -69,6 +69,16 @@ public class SeloSuperRepository {
         return out;
     }
 
+    /** Nome de cada código de cancelamento, como o Analytics do iFood devolve. */
+    public Map<String, String> motivosPorCodigo() {
+        Map<String, String> out = new HashMap<>();
+        jdbc.query("SELECT codigo, max(motivo) FROM painel_cancelamento WHERE motivo <> '' GROUP BY codigo",
+                rs -> {
+                    out.put(rs.getString(1), rs.getString(2));
+                });
+        return out;
+    }
+
     private static String corta(String s) {
         return s == null || s.length() <= 300 ? s : s.substring(0, 300);
     }
