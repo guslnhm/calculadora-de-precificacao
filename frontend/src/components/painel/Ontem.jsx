@@ -141,7 +141,7 @@ function DiaLoja({ d, mobile }) {
   const ds = diaSemana(d.dia);
 
   return (
-    <div style={{ display: "grid", gap: 14, maxWidth: 760 }}>
+    <div style={{ display: "grid", gap: 14, gridTemplateColumns: "minmax(0, 1fr)" }}>
       {d.aindaChegando && <AvisoChegando />}
       {d.resumo && (
         <section style={{ background: cor.destaque, color: "#fff", borderRadius: 16, padding: "16px 18px" }}>
@@ -504,7 +504,7 @@ function CarteiraDia({ d, onAbrir, mobile }) {
 
   const chegando = t.lojasChegando || [];
   return (
-    <div style={{ display: "grid", gap: 14 }}>
+    <div style={{ display: "grid", gap: 14, gridTemplateColumns: "minmax(0, 1fr)" }}>
       {chegando.length > 0 && <AvisoChegando lojas={chegando} />}
       <section style={{ display: "grid", gridTemplateColumns: `repeat(${mobile ? 2 : 4}, minmax(0, 1fr))`, gap: 10 }}>
         <div style={card}><p style={rotulo}>Faturamento</p><p style={{ margin: "8px 0 4px", fontSize: 24, fontWeight: 800 }}>{reais(t.faturamento, true)}</p><Variacao v={t.varFaturamento} /></div>
@@ -601,7 +601,7 @@ function CarteiraDia({ d, onAbrir, mobile }) {
                   <td style={td}>{reais(l.ticket)}</td>
                   <td style={{ ...td, color: Number(l.custo) > 0.35 ? VERMELHO : undefined, fontWeight: Number(l.custo) > 0.35 ? 700 : undefined }}>{percentual(l.custo)}</td>
                   <td style={td}>{reais(l.repasse)}</td>
-                  <td style={td}>
+                  <td style={{ ...td, whiteSpace: "normal", minWidth: 120, maxWidth: 170, lineHeight: 1.3 }}>
                     {l.recordes.length > 0 ? <SeloOuro><Trofeu tamanho={12} /> {l.recordes.length === 1 ? "recorde" : `${l.recordes.length} recordes`}</SeloOuro>
                       : l.alertas.length > 0 ? <span style={{ color: VERMELHO, fontSize: 13 }}>{l.alertas.map((a) => ALERTAS[a]).join(", ")}</span> : null}
                   </td>
@@ -664,7 +664,9 @@ export default function Ontem({ mobile, mentorado }) {
   const soUmaLoja = mentorado && carteira?.linhas?.length === 1;
 
   return (
-    <div style={{ display: "grid", gap: 14 }}>
+    // uma loja: coluna de leitura centralizada; carteira: largura toda, sem estourar (tabela rola dentro do cartão)
+    <div style={{ display: "grid", gap: 14, gridTemplateColumns: "minmax(0, 1fr)", minWidth: 0, width: "100%",
+                  ...(chave ? { maxWidth: 760, margin: "0 auto" } : {}) }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
         {chave && !soUmaLoja && (
           <button onClick={() => { setChave(null); setDados(null); }} style={{ ...navBotao, padding: "0 12px", width: "auto" }}>← {mentorado ? "Minhas lojas" : "Carteira"}</button>
