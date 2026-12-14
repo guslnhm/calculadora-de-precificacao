@@ -362,7 +362,9 @@ export default function Simulacao99Page() {
     setMensagem("");
   }
 
-  function CardPreco({
+  // chamadas como função (não como <Componente/>): definidas dentro da página, viravam um componente novo a cada
+  // render e o React recriava o campo do valor do prato a cada tecla (perdia o foco; backspace apagava só um dígito)
+  function renderCardPreco({
     id,
     titulo,
     valor,
@@ -435,7 +437,7 @@ export default function Simulacao99Page() {
     );
   }
 
-  function CardCoparticipacao() {
+  function renderCardCoparticipacao() {
     const opcoes = [
       {
         id: "copart30",
@@ -738,52 +740,22 @@ export default function Simulacao99Page() {
                 </p>
               </div>
 
-              <CardPreco
-                id="prato"
-                titulo="Valor do prato"
-                valor={resultado.valorPrato}
-                destaque
-                editavel
-              />
+              {renderCardPreco({ id: "prato", titulo: "Valor do prato", valor: resultado.valorPrato, destaque: true, editavel: true })}
 
-              <CardPreco
-                id="freteGratis"
-                titulo="Com Frete Grátis"
-                valor={precosAtuais.freteGratis}
-              />
+              {renderCardPreco({ id: "freteGratis", titulo: "Com Frete Grátis", valor: precosAtuais.freteGratis })}
 
               <div style={styles.promoGrid}>
-                <CardPreco
-                  id="off20"
-                  titulo="20% OFF"
-                  valor={precosAtuais.off20}
-                />
+                {renderCardPreco({ id: "off20", titulo: "20% OFF", valor: precosAtuais.off20 })}
 
-                <CardPreco
-                  id="off30"
-                  titulo="30% OFF"
-                  valor={precosAtuais.off30}
-                />
+                {renderCardPreco({ id: "off30", titulo: "30% OFF", valor: precosAtuais.off30 })}
 
-                <CardPreco
-                  id="off40"
-                  titulo="40% OFF"
-                  valor={precosAtuais.off40}
-                />
+                {renderCardPreco({ id: "off40", titulo: "40% OFF", valor: precosAtuais.off40 })}
 
-                <CardPreco
-                  id="off50"
-                  titulo="50% OFF"
-                  valor={precosAtuais.off50}
-                />
+                {renderCardPreco({ id: "off50", titulo: "50% OFF", valor: precosAtuais.off50 })}
 
-                <CardPreco
-                  id="off60"
-                  titulo="60% OFF"
-                  valor={precosAtuais.off60}
-                />
+                {renderCardPreco({ id: "off60", titulo: "60% OFF", valor: precosAtuais.off60 })}
 
-                <CardCoparticipacao />
+                {renderCardCoparticipacao()}
               </div>
 
               <div style={styles.saveBox}>
