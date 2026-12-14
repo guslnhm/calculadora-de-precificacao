@@ -7,10 +7,6 @@ import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
-import java.time.format.DateTimeFormatter;
-import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -45,26 +41,31 @@ public class AvaliacoesIfoodClient {
         return app.configurado();
     }
 
+    /**
+     * Nota e quantidade como a página do Super: média simples de todas as avaliações desde o início da janela do Super
+     * (dia 1 do mês retrasado), pela listagem. Conferido na Ceilândia em 14/12: Portal 4,5 (73 avaliações), listagem
+     * 4,45 (75), enquanto o resumo da API dava 4,6 (85 "válidas", em outro período). Se a listagem falhar, usa o resumo.
+     */
     public Resumo resumo(String merchantId) {
-        IfoodException ultimo = null;
-        for (String versao : List.of("v2.0", "v1.0")) {
-            try {
-                JsonNode r = app.http().get("/review/" + versao + "/merchants/" + merchantId + "/summary");
-                Resumo s = lerSumario(r, "summary " + versao);
-                if (s.nota() != null) {
-                    return s;
-                }
-            } catch (IfoodException e) {
-                if (e.getStatus() == 403 || e.getStatus() == 401) {
-                    throw e;
-                }
-                ultimo = e;
-            }
-        }
         try {
             return pelaListagem(merchantId);
         } catch (IfoodException e) {
-            throw e.getStatus() == 404 && ultimo != null ? ultimo : e;
+            if (e.getStatus() == 403 || e.getStatus() == 401) {
+                throw e;
+            }
+            IfoodException ultimo = e;
+            for (String versao : List.of("v2.0", "v1.0")) {
+                try {
+                    JsonNode r = app.http().get("/review/" + versao + "/merchants/" + merchantId + "/summary");
+                    Resumo s = lerSumario(r, "summary " + versao);
+                    if (s.nota() != null) {
+                        return s;
+                    }
+                } catch (IfoodException x) {
+                    ultimo = x;
+                }
+            }
+            throw ultimo;
         }
     }
 
@@ -75,11 +76,10 @@ public class AvaliacoesIfoodClient {
     }
 
     private Resumo pelaListagem(String merchantId) {
-        String de = OffsetDateTime.now(ZoneOffset.UTC).minusDays(SeloSuperRegras.DIAS_JANELA).truncatedTo(ChronoUnit.SECONDS)
-                .format(DateTimeFormatter.ISO_OFFSET_DATE_TIME).replace("+00:00", "Z");
+        java.time.ZoneId sp = java.time.ZoneId.of("America/Sao_Paulo");
+        String de = SeloSuperRegras.inicioJanela(java.time.LocalDate.now(sp)).atStartOfDay(sp).toInstant().toString();
         BigDecimal soma = BigDecimal.ZERO;
         int n = 0;
-        Integer total = null;
         for (int pagina = 1; pagina <= MAX_PAGINAS; pagina++) {
             Map<String, Object> q = new LinkedHashMap<>();
             q.put("page", pagina);
@@ -87,10 +87,6 @@ public class AvaliacoesIfoodClient {
             q.put("addCount", true);
             q.put("dateFrom", de);
             JsonNode r = app.http().get("/review/v2.0/merchants/" + merchantId + "/reviews", q);
-            if (total == null) {
-                BigDecimal t = numero(r, List.of("total", "totalCount", "totalElements", "count"));
-                total = t == null ? null : t.intValue();
-            }
             JsonNode itens = itens(r);
             for (JsonNode a : itens) {
                 BigDecimal s = numero(a, CAMPOS_NOTA);
@@ -104,7 +100,7 @@ public class AvaliacoesIfoodClient {
             }
         }
         BigDecimal nota = n == 0 ? null : soma.divide(BigDecimal.valueOf(n), 2, RoundingMode.HALF_UP);
-        return new Resumo(nota, total != null ? total : n, "listagem v2.0");
+        return new Resumo(nota, n, "listagem v2.0 desde " + de.substring(0, 10));
     }
 
     static JsonNode itens(JsonNode r) {
