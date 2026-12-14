@@ -1,57 +1,53 @@
 package com.precificacao.precificacao.painel.selosuper;
 
 import com.precificacao.precificacao.ifood.IfoodProperties;
+import com.precificacao.precificacao.ifood.financeiro.FinanceiroIfoodRepository;
 import com.precificacao.precificacao.painel.PainelRepository;
 import com.precificacao.precificacao.painel.PainelService;
-import com.precificacao.precificacao.painel.base.BaseHistoricaService;
-import com.precificacao.precificacao.painel.custos.CustosService;
 import com.precificacao.precificacao.painel.selosuper.SeloSuperRegras.Farol;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.Collection;
-import java.util.Comparator;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
 /**
- * Selo Super do iFood por loja: nível registrado pela equipe (o oficial só existe no Portal do Parceiro) e como a loja
- * está, nos últimos 90 dias até ontem, em cada critério do nível 5.
+ * Selo Super do iFood por loja: nível registrado pela equipe (o oficial só existe no Portal do Parceiro) e a previsão
+ * do próximo nível, como a página do Super calcula: 3 indicadores (avaliações, cancelamentos, pedidos com chamados),
+ * do dia 1 do mês retrasado até ontem, sobre todos os pedidos (concluídos e cancelados). Para entrar no programa a loja
+ * precisa de 180 pedidos e 40 avaliações nos 3 meses. O nível final é o pior dos 3 indicadores.
  *
- * Fontes: pedidos concluídos pelo Analytics (painel_dia); cancelamentos evitáveis pela loja também pelo Analytics,
- * por origem e motivo (painel_cancelamento); nota e avaliações pela API de avaliações do iFood.
- * Chamados por erro no pedido não saem de nenhuma API.
+ * Fontes: pedidos, cancelamentos e chamados pela API Sales (ifood_fin_venda, classificadas por SuperVenda); nota e
+ * avaliações pela API de avaliações do iFood. Chamados são um teto (a API não traz o tipo da reclamação).
  */
 @Service
 public class SeloSuperService {
 
     public record Criterio(String id, String nome, BigDecimal valor, String unidade, BigDecimal meta, String regra,
-                           Farol farol, String fonte, String detalhe) {
+                           Farol farol, String fonte, String detalhe, Integer nivel) {
     }
 
     public record NivelRegistrado(LocalDate competencia, int nivel, String registradoPor, OffsetDateTime registradoEm) {
     }
 
-    public record Motivo(String origem, String motivo, int quantidade) {
+    /** Um pedido que conta (ou pode contar) para o Super. */
+    public record PedidoSuper(String pedido, OffsetDateTime hora, String quando, String motivo, BigDecimal valor,
+                              boolean cancelamento, boolean chamado) {
     }
 
     public record LojaSuper(String chave, String nome, Integer nivel, LocalDate competenciaNivel, boolean nivelEmDia,
                             List<NivelRegistrado> historico, LocalDate proximaAtualizacao, long diasParaAtualizacao,
-                            LocalDate janelaInicio, LocalDate janelaFim, LocalDate relatorioAte, List<Criterio> criterios,
-                            Farol situacao, List<Motivo> cancelamentosLoja, String avaliacoesStatus,
-                            OffsetDateTime avaliacoesEm) {
+                            LocalDate janelaInicio, LocalDate janelaFim, List<Criterio> criterios, Farol situacao,
+                            Integer nivelPrevisto, boolean elegivel, List<PedidoSuper> pedidos, int classificando,
+                            String avaliacoesStatus, OffsetDateTime avaliacoesEm) {
     }
 
     public record Carteira(LocalDate competenciaVigente, LocalDate proximaAtualizacao, long diasParaAtualizacao,
@@ -59,60 +55,22 @@ public class SeloSuperService {
                            Map<String, Integer> avaliacoes) {
     }
 
-    /** Números do relatório de pedidos de uma loja na janela. */
-    static final class Relatorio {
-        int total;
-        int concluidos;
-        int cancelados;
-        int canceladosLoja;
-        LocalDate ate;
-        final Map<String, Motivo> motivos = new LinkedHashMap<>();
-
-        void somar(String status, String origem, String motivo, int n, LocalDate ultimo) {
-            total += n;
-            if ("CANCELADO".equals(status)) {
-                cancelados += n;
-                if (SeloSuperRegras.canceladoPelaLoja(origem, motivo)) {
-                    canceladosLoja += n;
-                    String k = (origem == null ? "" : origem) + "|" + (motivo == null ? "" : motivo);
-                    Motivo m = motivos.get(k);
-                    motivos.put(k, new Motivo(origem, motivo == null || motivo.isBlank() ? "(sem motivo)" : motivo,
-                            (m == null ? 0 : m.quantidade()) + n));
-                }
-            } else if ("CONCLUIDO".equals(status) || "CANCELAMENTO PARCIAL".equals(status)) {
-                concluidos += n;
-            }
-            if (ultimo != null && (ate == null || ultimo.isAfter(ate))) {
-                ate = ultimo;
-            }
-        }
-
-        void juntar(Relatorio r) {
-            total += r.total;
-            concluidos += r.concluidos;
-            cancelados += r.cancelados;
-            canceladosLoja += r.canceladosLoja;
-            if (r.ate != null && (ate == null || r.ate.isAfter(ate))) {
-                ate = r.ate;
-            }
-            r.motivos.forEach((k, m) -> motivos.merge(k, m, (a, b) -> new Motivo(a.origem(), a.motivo(), a.quantidade() + b.quantidade())));
-        }
+    /** Contagem da janela pela API Sales: todos os pedidos, cancelamentos do Super, chamados (teto). */
+    record Contagem(int total, int cancelamentos, int chamados) {
     }
 
     private final PainelService painel;
     private final PainelRepository painelRepo;
-    private final CustosService custos;
-    private final BaseHistoricaService base;
+    private final FinanceiroIfoodRepository financeiro;
     private final SeloSuperRepository repo;
     private final Clock clock;
     private final ZoneId zona;
 
-    public SeloSuperService(PainelService painel, PainelRepository painelRepo, CustosService custos, BaseHistoricaService base,
+    public SeloSuperService(PainelService painel, PainelRepository painelRepo, FinanceiroIfoodRepository financeiro,
                             SeloSuperRepository repo, Clock clock, IfoodProperties ifood) {
         this.painel = painel;
         this.painelRepo = painelRepo;
-        this.custos = custos;
-        this.base = base;
+        this.financeiro = financeiro;
         this.repo = repo;
         this.clock = clock;
         this.zona = ifood.zona();
@@ -141,9 +99,8 @@ public class SeloSuperService {
         repo.avaliacoes().values().forEach(a -> av.merge(a.status(), 1, Integer::sum));
         LocalDate hoje = hoje();
         LocalDate prox = SeloSuperRegras.proximaAtualizacao(hoje);
-        LocalDate fim = hoje.minusDays(1);
         return new Carteira(SeloSuperRegras.competenciaVigente(hoje), prox, ChronoUnit.DAYS.between(hoje, prox),
-                fim.minusDays(SeloSuperRegras.DIAS_JANELA - 1), fim, out, av);
+                SeloSuperRegras.inicioJanela(hoje), hoje.minusDays(1), out, av);
     }
 
     public void salvarNivel(String chave, LocalDate competencia, Integer nivel, String usuario) {
@@ -159,102 +116,114 @@ public class SeloSuperService {
     List<LojaSuper> calcular(Map<String, String> lojas, boolean detalhes) {
         LocalDate hoje = hoje();
         LocalDate fim = hoje.minusDays(1);
-        LocalDate ini = fim.minusDays(SeloSuperRegras.DIAS_JANELA - 1);
+        LocalDate ini = SeloSuperRegras.inicioJanela(hoje);
         LocalDate prox = SeloSuperRegras.proximaAtualizacao(hoje);
         LocalDate vigente = SeloSuperRegras.competenciaVigente(hoje);
 
-        // pedidos concluídos e cancelados (todas as origens) pelo Analytics
-        Map<String, int[]> analytics = new HashMap<>();
-        String unica = lojas.size() == 1 ? lojas.keySet().iterator().next() : null;
-        boolean unicaMerchant = unica != null && unica.matches("[0-9a-fA-F-]{36}");
-        if (unica == null || unicaMerchant) {
-            for (PainelRepository.LinhaDia d : painelRepo.dias(unica, ini, fim)) {
-                int[] t = analytics.computeIfAbsent(d.merchantId(), k -> new int[2]);
-                t[0] += d.pedidos();
-                t[1] += d.cancelados();
-            }
-        }
-        // cancelamentos por origem e motivo (Analytics), contados pela regra do Super
-        Map<String, Relatorio> relatorios = new HashMap<>();
-        if (unica == null || unicaMerchant) {
-            for (PainelRepository.CancelamentoAgrupado c : painelRepo.cancelamentos(unica, ini, fim)) {
-                Relatorio r = relatorios.computeIfAbsent(c.merchantId(), k -> new Relatorio());
-                r.cancelados += c.quantidade();
-                if (SeloSuperRegras.canceladoPelaLojaApi(c.origem(), c.codigo(), c.motivo())) {
-                    r.canceladosLoja += c.quantidade();
-                    String origem = SeloSuperRegras.origemLegivel(c.origem());
-                    String motivo = c.motivo() == null || c.motivo().isBlank() ? "(sem motivo)" : c.motivo();
-                    r.motivos.merge(origem + "|" + motivo, new Motivo(origem, motivo, c.quantidade()),
-                            (a, b) -> new Motivo(a.origem(), a.motivo(), a.quantidade() + b.quantidade()));
-                }
-            }
-        }
-        // total = concluídos + cancelados (todas as origens), pelo Analytics
-        relatorios.forEach((m, r) -> {
-            int[] an = analytics.get(m);
-            r.total = an == null ? r.cancelados : an[0] + an[1];
-        });
-        for (Map.Entry<String, int[]> a : analytics.entrySet()) {
-            relatorios.computeIfAbsent(a.getKey(), k -> {
-                Relatorio r = new Relatorio();
-                r.total = a.getValue()[0] + a.getValue()[1];
-                return r;
-            });
-        }
+        List<String> merchants = lojas.keySet().stream().filter(c -> c.matches("[0-9a-fA-F-]{36}")).toList();
+        Map<String, int[]> contagens = merchants.isEmpty() ? Map.of()
+                : financeiro.contagemSuper(lojas.size() == 1 ? merchants : null, ini, fim);
         Map<String, List<SeloSuperRepository.Nivel>> niveis = repo.niveis(hoje);
         Map<String, SeloSuperRepository.Avaliacao> avaliacoes = repo.avaliacoes();
+        Map<String, String> motivos = detalhes ? repo.motivosPorCodigo() : Map.of();
 
         List<LojaSuper> out = new ArrayList<>();
         for (Map.Entry<String, String> e : lojas.entrySet()) {
             String chave = e.getKey();
-            int[] an = analytics.get(chave);
-            Relatorio rel = relatorios.get(chave);
+            int[] n = contagens.get(chave);
+            Contagem c = n == null || n[0] == 0 ? null : new Contagem(n[0], n[1], n[2]);
+            int classificando = n == null ? 0 : n[3];
             SeloSuperRepository.Avaliacao av = avaliacoes.get(chave);
-            List<Criterio> cs = criterios(an, rel, av);
+            List<Criterio> cs = criterios(c, av);
             List<SeloSuperRepository.Nivel> ns = niveis.getOrDefault(chave, List.of());
             SeloSuperRepository.Nivel atual = ns.isEmpty() ? null : ns.get(0);
             List<NivelRegistrado> hist = detalhes
-                    ? ns.stream().limit(12).map(n -> new NivelRegistrado(n.competencia(), n.nivel(), n.registradoPor(), n.registradoEm())).toList()
+                    ? ns.stream().limit(12).map(x -> new NivelRegistrado(x.competencia(), x.nivel(), x.registradoPor(), x.registradoEm())).toList()
                     : List.of();
-            List<Motivo> motivos = detalhes && rel != null
-                    ? rel.motivos.values().stream().sorted(Comparator.comparingInt(Motivo::quantidade).reversed()).limit(8).toList()
+            List<PedidoSuper> pedidos = detalhes && c != null
+                    ? financeiro.pedidosSuper(chave, ini, fim).stream().map(p -> pedido(p, motivos)).toList()
                     : List.of();
+            boolean elegivel = cs.stream().filter(x -> "REQ".equals(x.regra())).allMatch(x -> x.farol() != Farol.VERMELHO);
             out.add(new LojaSuper(chave, e.getValue(), atual == null ? null : atual.nivel(),
                     atual == null ? null : atual.competencia(), atual != null && !atual.competencia().isBefore(vigente),
-                    hist, prox, ChronoUnit.DAYS.between(hoje, prox), ini, fim, null, cs,
-                    SeloSuperRegras.pior(cs.stream().map(Criterio::farol).toList()), motivos,
-                    av == null ? null : av.status(), av == null ? null : av.atualizadoEm()));
+                    hist, prox, ChronoUnit.DAYS.between(hoje, prox), ini, fim, cs,
+                    SeloSuperRegras.pior(cs.stream().map(Criterio::farol).toList()), nivelPrevisto(cs), elegivel, pedidos,
+                    classificando, av == null ? null : av.status(), av == null ? null : av.atualizadoEm()));
         }
         return out;
     }
 
-    static List<Criterio> criterios(int[] analytics, Relatorio rel, SeloSuperRepository.Avaliacao av) {
-        List<Criterio> cs = new ArrayList<>();
-        Integer pedidos = analytics != null ? Integer.valueOf(analytics[0]) : null;
-        cs.add(new Criterio("pedidos", "Pedidos concluídos", pedidos == null ? null : BigDecimal.valueOf(pedidos), "pedidos",
-                BigDecimal.valueOf(SeloSuperRegras.MIN_PEDIDOS), "MIN", SeloSuperRegras.minimo(pedidos, SeloSuperRegras.MIN_PEDIDOS),
-                analytics != null ? "Analytics iFood" : null, null));
+    static PedidoSuper pedido(FinanceiroIfoodRepository.PedidoSuper p, Map<String, String> motivos) {
+        String cod = p.codigo() == null ? "" : p.codigo();
+        String motivo = motivos.get(cod);
+        if (motivo == null) {
+            motivo = SeloSuperRegras.motivoCodigo(cod);
+        }
+        String quando = !p.entregue() ? "antes da entrega"
+                : p.cancelado() ? "depois da entrega, cancelado inteiro" : "depois da entrega, reembolso parcial";
+        return new PedidoSuper(p.pedido(), p.hora(), quando, motivo, p.valor(), p.cancelamento(), p.chamado());
+    }
 
+    /** Nível que a loja teria hoje: o pior dos 3 indicadores (o de chamados é pelo teto); null sem dado ou fora do programa. */
+    static Integer nivelPrevisto(List<Criterio> cs) {
+        Integer pior = null;
+        for (Criterio c : cs) {
+            if ("REQ".equals(c.regra())) {
+                if (c.farol() == Farol.VERMELHO) {
+                    return null;
+                }
+                continue;
+            }
+            if (c.nivel() == null) {
+                return null;
+            }
+            pior = pior == null ? c.nivel() : Math.min(pior, c.nivel());
+        }
+        return pior;
+    }
+
+    static List<Criterio> criterios(Contagem c, SeloSuperRepository.Avaliacao av) {
+        List<Criterio> cs = new ArrayList<>();
         boolean temAv = av != null && "OK".equals(av.status());
+
+        // requisitos para entrar no programa
+        Integer pedidos = c == null ? null : c.total();
+        cs.add(new Criterio("pedidos", "Pedidos nos 3 meses", pedidos == null ? null : BigDecimal.valueOf(pedidos), "pedidos",
+                BigDecimal.valueOf(SeloSuperRegras.MIN_PEDIDOS), "REQ", SeloSuperRegras.requisito(pedidos, SeloSuperRegras.MIN_PEDIDOS),
+                c == null ? null : "API de vendas iFood", c == null ? "sem vendas da API no período" : "concluídos e cancelados",
+                null));
         Integer total = temAv ? av.total() : null;
         cs.add(new Criterio("avaliacoes", "Avaliações recebidas", total == null ? null : BigDecimal.valueOf(total), "avaliacoes",
-                BigDecimal.valueOf(SeloSuperRegras.MIN_AVALIACOES), "MIN", SeloSuperRegras.minimo(total, SeloSuperRegras.MIN_AVALIACOES),
-                temAv ? "API de avaliações iFood" : null, semAvaliacao(av)));
+                BigDecimal.valueOf(SeloSuperRegras.MIN_AVALIACOES), "REQ", SeloSuperRegras.requisito(total, SeloSuperRegras.MIN_AVALIACOES),
+                temAv ? "API de avaliações iFood" : null, semAvaliacao(av), null));
+
+        // os 3 indicadores
         BigDecimal nota = temAv ? av.nota() : null;
-        cs.add(new Criterio("nota", "Nota média", nota, "nota", SeloSuperRegras.MIN_NOTA, "MIN", SeloSuperRegras.nota(nota),
-                temAv ? "API de avaliações iFood" : null, semAvaliacao(av)));
+        cs.add(new Criterio("nota", "Avaliações (nota média)", nota, "nota", SeloSuperRegras.MIN_NOTA, "MIN",
+                SeloSuperRegras.nota(nota), temAv ? "API de avaliações iFood" : null, semAvaliacao(av),
+                SeloSuperRegras.nivelNota(nota)));
 
-        boolean temCanc = rel != null && rel.total > 0;
-        BigDecimal canc = temCanc ? SeloSuperRegras.taxa(rel.canceladosLoja, rel.total) : null;
-        String detCanc = !temCanc ? "sem pedidos do Analytics no período"
-                : rel.canceladosLoja + " de " + rel.total + " pedidos cancelados por responsabilidade da loja"
-                + (rel.cancelados > 0 ? "; contando todas as origens: " + porcento(SeloSuperRegras.taxa(rel.cancelados, rel.total)) : "");
-        cs.add(new Criterio("cancelamento", "Cancelamentos evitáveis pela loja", canc, "pct", SeloSuperRegras.MAX_CANCELAMENTO,
-                "MAX", SeloSuperRegras.maximo(canc, SeloSuperRegras.MAX_CANCELAMENTO), temCanc ? "Analytics iFood" : null,
-                detCanc));
+        BigDecimal canc = c == null ? null : SeloSuperRegras.taxa(c.cancelamentos(), c.total());
+        cs.add(new Criterio("cancelamento", "Cancelamentos", canc, "pct", SeloSuperRegras.MAX_CANCELAMENTO, "MAX",
+                SeloSuperRegras.maximo(canc, SeloSuperRegras.MAX_CANCELAMENTO), c == null ? null : "API de vendas iFood",
+                c == null ? "sem vendas da API no período"
+                        : c.cancelamentos() + " de " + c.total() + " pedidos, por problema da loja",
+                SeloSuperRegras.nivelCancelamento(canc)));
 
-        cs.add(new Criterio("erros", "Chamados por erro no pedido", null, "pct", SeloSuperRegras.MAX_ERROS, "MAX", Farol.SEM_DADO,
-                null, "o iFood não informa este número por API; confira na página do Super no Portal do Parceiro"));
+        BigDecimal cham = c == null ? null : SeloSuperRegras.taxa(c.chamados(), c.total());
+        Farol fCham = SeloSuperRegras.maximo(cham, SeloSuperRegras.MAX_ERROS);
+        String dCham;
+        if (c == null) {
+            dCham = "sem vendas da API no período";
+        } else if (fCham == Farol.VERMELHO) {
+            // é teto: acima da meta não quer dizer fora; só o Portal confirma
+            fCham = Farol.AMARELO;
+            dCham = "até " + c.chamados() + " de " + c.total() + " pedidos; o teto passou da meta, confira no Portal";
+        } else {
+            dCham = "até " + c.chamados() + " de " + c.total() + " pedidos (estimativa pelo teto; o Portal costuma mostrar menos)";
+        }
+        cs.add(new Criterio("chamados", "Pedidos com chamados", cham, "pct", SeloSuperRegras.MAX_ERROS, "MAX", fCham,
+                c == null ? null : "API de vendas iFood (teto)", dCham, SeloSuperRegras.nivelChamados(cham)));
         return cs;
     }
 
@@ -267,61 +236,5 @@ public class SeloSuperService {
             case "SEM_ACESSO" -> "a loja ainda não autorizou o app de avaliações (módulo Review)";
             default -> "falha ao ler as avaliações: " + (av.detalhe() == null ? av.status() : av.detalhe());
         };
-    }
-
-    private static String porcento(BigDecimal t) {
-        return t == null ? "—" : t.multiply(BigDecimal.valueOf(100)).setScale(1, java.math.RoundingMode.HALF_UP)
-                .toPlainString().replace('.', ',') + "%";
-    }
-
-    /** Relatório de pedidos da janela, agrupado por loja (uma consulta só na base histórica). */
-    Map<String, Relatorio> relatorios(Collection<String> chaves, LocalDate ini, LocalDate fim) {
-        Map<String, Relatorio> out = new HashMap<>();
-        if (!base.configurada()) {
-            return out;
-        }
-        Map<String, List<String>> ids = custos.idsPortalPorChave(chaves);
-        Map<String, List<String>> chavesPorId = new HashMap<>();
-        ids.forEach((chave, lista) -> lista.forEach(id -> chavesPorId.computeIfAbsent(id, k -> new ArrayList<>()).add(chave)));
-        if (chavesPorId.isEmpty()) {
-            return out;
-        }
-        Map<String, Relatorio> porId = new HashMap<>();
-        base.naBase(c -> {
-            try (PreparedStatement ps = c.prepareStatement("""
-                    SELECT p.id_loja::text, p.status_final_pedido, p.origem_cancelamento, p.motivo_cancelamento,
-                           count(*), max(p.data_hora_pedido)
-                    FROM public.pedidos p
-                    WHERE p.id_loja::text = ANY (?) AND p.data_hora_pedido >= ? AND p.data_hora_pedido < ?
-                    GROUP BY 1, 2, 3, 4""")) {
-                ps.setArray(1, c.createArrayOf("text", chavesPorId.keySet().toArray()));
-                ps.setObject(2, ini.atStartOfDay());
-                ps.setObject(3, fim.plusDays(1).atStartOfDay());
-                try (ResultSet rs = ps.executeQuery()) {
-                    while (rs.next()) {
-                        Timestamp ult = rs.getTimestamp(6);
-                        porId.computeIfAbsent(rs.getString(1), k -> new Relatorio()).somar(rs.getString(2), rs.getString(3),
-                                rs.getString(4), rs.getInt(5), ult == null ? null : ult.toLocalDateTime().toLocalDate());
-                    }
-                }
-            }
-            return null;
-        });
-        ids.forEach((chave, lista) -> {
-            Relatorio r = null;
-            for (String id : lista) {
-                Relatorio x = porId.get(id);
-                if (x != null) {
-                    if (r == null) {
-                        r = new Relatorio();
-                    }
-                    r.juntar(x);
-                }
-            }
-            if (r != null) {
-                out.put(chave, r);
-            }
-        });
-        return out;
     }
 }
