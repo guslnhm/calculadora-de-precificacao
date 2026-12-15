@@ -59,7 +59,7 @@ class ComplementoObrigatorioTest {
         assertThat(texto).startsWith("🚨 *Burger Moema*\n⏸️ *Complemento obrigatório pausado:* Coca 350ml")
                 .contains("⛔ *Item indisponível: o cliente não consegue pedir* Combo X-Bacon (grupo \"Escolha a bebida\" ficou sem opção)")
                 .contains("⚠️ Ainda dá para pedir com outra opção, mas fica sem esta: X-Salada")
-                .doesNotContain("Bacon");
+                .doesNotContain("Bacon extra");
     }
 
     @Test
