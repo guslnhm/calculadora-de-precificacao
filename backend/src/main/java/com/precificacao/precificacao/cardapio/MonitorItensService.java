@@ -203,7 +203,7 @@ public class MonitorItensService {
         return new Mudancas(merchantId, loja, avisar, voltaram, obrigatorios(c, avisar));
     }
 
-    /** Complementos pausados que são obrigatórios em algum item disponível (os que travam ou ameaçam o pedido). */
+    /** Complementos pausados que deixaram algum item sem poder ser pedido (grupo obrigatório sem opção suficiente). */
     static List<MensagensItens.Obrigatorio> obrigatorios(Cardapio c, List<Pausa> pausas) {
         List<MensagensItens.Obrigatorio> out = new ArrayList<>();
         Map<String, List<CardapioModelos.UsoObrigatorio>> usos = null;
@@ -214,8 +214,10 @@ public class MonitorItensService {
             if (usos == null) {
                 usos = CardapioModelos.usosObrigatorios(c);
             }
-            List<CardapioModelos.UsoObrigatorio> u = usos.get(p.catalogId() + "|" + p.entidadeId());
-            if (u != null && !u.isEmpty()) {
+            // só quando trava: o grupo obrigatório ficou sem opção e o item não pode ser pedido
+            List<CardapioModelos.UsoObrigatorio> u = usos.getOrDefault(p.catalogId() + "|" + p.entidadeId(), List.of())
+                    .stream().filter(CardapioModelos.UsoObrigatorio::bloqueado).toList();
+            if (!u.isEmpty()) {
                 out.add(new MensagensItens.Obrigatorio(p, u));
             }
         }

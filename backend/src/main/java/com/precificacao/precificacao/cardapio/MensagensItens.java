@@ -54,12 +54,12 @@ public final class MensagensItens {
     }
 
     /**
-     * Aviso na hora de complemento obrigatório pausado. Ex.:
+     * Aviso na hora quando um complemento obrigatório pausado deixa itens sem poder ser pedidos. Ex.:
      * <pre>
      * 🚨 *Burger Moema*
-     * ⏸️ *Complemento obrigatório pausado:* Coca 350ml
-     * ⛔ *Não dá para pedir:* Combo X-Bacon (grupo "Escolha a bebida" ficou sem opção)
-     * ⚠️ *Ainda dá para pedir, com outras opções:* X-Salada
+     * ⛔ *Item indisponível por falta de complemento obrigatório:* Combo X-Bacon
+     * Complemento pausado: Coca 350ml (grupo "Escolha a bebida" ficou sem opção). O cliente não consegue pedir o item
+     * até o complemento voltar.
      * </pre>
      */
     public static String mensagemObrigatorios(List<Mudancas> lojas) {
@@ -71,20 +71,16 @@ public final class MensagensItens {
             List<String> l = new ArrayList<>();
             l.add("🚨 *" + m.loja() + "*");
             for (Obrigatorio o : m.obrigatorios()) {
-                l.add("⏸️ *Complemento obrigatório pausado:* " + o.pausa().nome() + contexto(o.pausa().contexto()));
-                List<String> bloqueados = new ArrayList<>(new LinkedHashSet<>(o.usos().stream()
-                        .filter(CardapioModelos.UsoObrigatorio::bloqueado)
-                        .map(u -> u.item() + " (grupo \"" + u.grupo() + "\" ficou sem opção)").toList()));
-                List<String> outros = new ArrayList<>(new LinkedHashSet<>(o.usos().stream()
-                        .filter(u -> !u.bloqueado()).map(CardapioModelos.UsoObrigatorio::item).toList()));
-                if (!bloqueados.isEmpty()) {
-                    l.add("⛔ *Item indisponível: o cliente não consegue pedir* " + juntar(bloqueados));
-                }
-                if (!outros.isEmpty()) {
-                    l.add("⚠️ Ainda dá para pedir com outra opção, mas fica sem esta: " + juntar(outros));
-                }
+                List<String> itens = new ArrayList<>(new LinkedHashSet<>(o.usos().stream()
+                        .map(CardapioModelos.UsoObrigatorio::item).toList()));
+                List<String> gruposNomes = new ArrayList<>(new LinkedHashSet<>(o.usos().stream()
+                        .map(u -> "\"" + u.grupo() + "\"").toList()));
+                l.add("⛔ *" + (itens.size() == 1 ? "Item indisponível" : itens.size() + " itens indisponíveis")
+                        + " por falta de complemento obrigatório:* " + juntar(itens));
+                l.add("Complemento pausado: " + o.pausa().nome() + contexto(o.pausa().contexto()) + " (grupo "
+                        + juntar(gruposNomes) + " ficou sem opção). O cliente não consegue pedir "
+                        + (itens.size() == 1 ? "o item" : "esses itens") + " até o complemento voltar.");
             }
-            l.add("Se o complemento obrigatório acaba, o item fica pausado na prática: reative o complemento ou ajuste o grupo.");
             blocos.add(String.join("\n", l));
         }
         return String.join(Mensagens.SEPARADOR, blocos);

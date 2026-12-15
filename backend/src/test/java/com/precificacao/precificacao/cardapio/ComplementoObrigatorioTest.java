@@ -55,11 +55,23 @@ class ComplementoObrigatorioTest {
         assertThat(obs).hasSize(1);
         assertThat(obs.get(0).pausa().nome()).isEqualTo("Coca 350ml");
 
+        assertThat(obs.get(0).usos()).extracting(CardapioModelos.UsoObrigatorio::item).containsExactly("Combo X-Bacon");
+
         String texto = MensagensItens.mensagemObrigatorios(List.of(new Mudancas("m", "Burger Moema", List.of(), List.of(), obs)));
-        assertThat(texto).startsWith("🚨 *Burger Moema*\n⏸️ *Complemento obrigatório pausado:* Coca 350ml")
-                .contains("⛔ *Item indisponível: o cliente não consegue pedir* Combo X-Bacon (grupo \"Escolha a bebida\" ficou sem opção)")
-                .contains("⚠️ Ainda dá para pedir com outra opção, mas fica sem esta: X-Salada")
-                .doesNotContain("Bacon extra");
+        assertThat(texto).isEqualTo("""
+                🚨 *Burger Moema*
+                ⛔ *Item indisponível por falta de complemento obrigatório:* Combo X-Bacon
+                Complemento pausado: Coca 350ml (grupo "Escolha a bebida" ficou sem opção). O cliente não consegue pedir \
+                o item até o complemento voltar.""");
+    }
+
+    @Test
+    void complementoObrigatorioComOutraOpcaoDisponivelNaoAvisa() {
+        Grupo bebida = new Grupo("g2", "Bebida", CardapioModelos.DISPONIVEL, 1, 1,
+                List.of(op("coca", "Coca 350ml", true), op("suco", "Suco", false)));
+        Cardapio c = new Cardapio("m", AGORA, List.of(new Catalogo("cat", "DEFAULT", CardapioModelos.DISPONIVEL,
+                List.of(new Categoria("k", "Lanches", CardapioModelos.DISPONIVEL, 0, List.of(item("X-Salada", bebida)))))));
+        assertThat(MonitorItensService.obrigatorios(c, List.of(pausa("coca", "Coca 350ml")))).isEmpty();
     }
 
     @Test
