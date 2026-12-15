@@ -57,7 +57,8 @@ public final class MensagensItens {
      * Aviso na hora quando um complemento obrigatório pausado deixa itens sem poder ser pedidos. Ex.:
      * <pre>
      * 🚨 *Burger Moema*
-     * ⛔ *Item indisponível por falta de complemento obrigatório:* Combo X-Bacon
+     * ⛔ *Item indisponível por falta de complemento obrigatório:*
+     * • Combo X-Bacon
      * Complemento pausado: Coca 350ml (grupo "Escolha a bebida" ficou sem opção). O cliente não consegue pedir o item
      * até o complemento voltar.
      * </pre>
@@ -76,7 +77,12 @@ public final class MensagensItens {
                 List<String> gruposNomes = new ArrayList<>(new LinkedHashSet<>(o.usos().stream()
                         .map(u -> "\"" + u.grupo() + "\"").toList()));
                 l.add("⛔ *" + (itens.size() == 1 ? "Item indisponível" : itens.size() + " itens indisponíveis")
-                        + " por falta de complemento obrigatório:* " + juntar(itens));
+                        + " por falta de complemento obrigatório:*");
+                int max = 15;
+                itens.stream().limit(max).forEach(i -> l.add("• " + i));
+                if (itens.size() > max) {
+                    l.add("• e mais " + (itens.size() - max));
+                }
                 l.add("Complemento pausado: " + o.pausa().nome() + contexto(o.pausa().contexto()) + " (grupo "
                         + juntar(gruposNomes) + " ficou sem opção). O cliente não consegue pedir "
                         + (itens.size() == 1 ? "o item" : "esses itens") + " até o complemento voltar.");
