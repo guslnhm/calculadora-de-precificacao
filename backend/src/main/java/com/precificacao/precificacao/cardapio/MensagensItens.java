@@ -38,10 +38,58 @@ public final class MensagensItens {
     }
 
     /** O que mudou numa loja num ciclo. */
-    public record Mudancas(String merchantId, String loja, List<Pausa> pausados, List<Retorno> voltaram) {
+    public record Mudancas(String merchantId, String loja, List<Pausa> pausados, List<Retorno> voltaram,
+                           List<Obrigatorio> obrigatorios) {
+        public Mudancas(String merchantId, String loja, List<Pausa> pausados, List<Retorno> voltaram) {
+            this(merchantId, loja, pausados, voltaram, List.of());
+        }
+
         public boolean vazia() {
             return pausados.isEmpty() && voltaram.isEmpty();
         }
+    }
+
+    /** Complemento obrigatório pausado e os itens em que ele é obrigatório. */
+    public record Obrigatorio(Pausa pausa, List<CardapioModelos.UsoObrigatorio> usos) {
+    }
+
+    /**
+     * Aviso na hora quando um complemento obrigatório pausado deixa itens sem poder ser pedidos. Ex.:
+     * <pre>
+     * 🚨 *Burger Moema*
+     * ⛔ *Item indisponível por falta de complemento obrigatório:* Combo X-Bacon
+     * Complemento pausado: Coca 350ml (grupo "Escolha a bebida" ficou sem opção). O cliente não consegue pedir o item
+     * até o complemento voltar.
+     * </pre>
+     */
+    public static String mensagemObrigatorios(List<Mudancas> lojas) {
+        List<String> blocos = new ArrayList<>();
+        for (Mudancas m : lojas) {
+            if (m.obrigatorios() == null || m.obrigatorios().isEmpty()) {
+                continue;
+            }
+            List<String> l = new ArrayList<>();
+            l.add("🚨 *" + m.loja() + "*");
+            for (Obrigatorio o : m.obrigatorios()) {
+                List<String> itens = new ArrayList<>(new LinkedHashSet<>(o.usos().stream()
+                        .map(CardapioModelos.UsoObrigatorio::item).toList()));
+                List<String> gruposNomes = new ArrayList<>(new LinkedHashSet<>(o.usos().stream()
+                        .map(u -> "\"" + u.grupo() + "\"").toList()));
+                l.add("⛔ *" + (itens.size() == 1 ? "Item indisponível" : itens.size() + " itens indisponíveis")
+                        + " por falta de complemento obrigatório:* " + juntar(itens));
+                l.add("Complemento pausado: " + o.pausa().nome() + contexto(o.pausa().contexto()) + " (grupo "
+                        + juntar(gruposNomes) + " ficou sem opção). O cliente não consegue pedir "
+                        + (itens.size() == 1 ? "o item" : "esses itens") + " até o complemento voltar.");
+            }
+            blocos.add(String.join("\n", l));
+        }
+        return String.join(Mensagens.SEPARADOR, blocos);
+    }
+
+    private static String juntar(List<String> nomes) {
+        int max = 8;
+        String s = String.join(", ", nomes.subList(0, Math.min(max, nomes.size())));
+        return nomes.size() > max ? s + " e mais " + (nomes.size() - max) : s;
     }
 
     public static String mensagem(List<Mudancas> lojas, boolean incluirRetornos, ZoneId zona, OffsetDateTime agora) {

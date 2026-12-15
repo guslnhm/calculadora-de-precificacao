@@ -17,6 +17,8 @@ import java.util.TreeSet;
  * @param ignorarCategorias    nomes exatos de categorias que não devem ser monitoradas
  * @param resumoHorario        horário (HH:mm) do resumo de itens pausados do início do dia; vazio desliga
  * @param avisarPausas         manda mensagem na hora em que um item é pausado (desligado: só o resumo do início do dia)
+ * @param avisarObrigatorios   manda mensagem na hora quando um complemento obrigatório é pausado, mesmo com avisarPausas
+ *                             desligado: sem opção no grupo obrigatório, o item não pode ser pedido
  */
 @ConfigurationProperties(prefix = "monitor.itens")
 public record ItensProperties(
@@ -28,7 +30,8 @@ public record ItensProperties(
         @DefaultValue("3") int workers,
         @DefaultValue("") List<String> ignorarCategorias,
         @DefaultValue("10:00") String resumoHorario,
-        @DefaultValue("false") boolean avisarPausas
+        @DefaultValue("false") boolean avisarPausas,
+        @DefaultValue("true") boolean avisarObrigatorios
 ) {
     public Set<String> categoriasIgnoradas() {
         Set<String> s = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);

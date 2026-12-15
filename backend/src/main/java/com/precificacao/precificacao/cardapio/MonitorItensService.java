@@ -200,13 +200,41 @@ public class MonitorItensService {
             avisar = repo.pausasPendentes(merchantId);
             repo.marcarAvisadas(avisar.stream().map(Pausa::id).toList());
         }
-        return new Mudancas(merchantId, loja, avisar, voltaram);
+        return new Mudancas(merchantId, loja, avisar, voltaram, obrigatorios(c, avisar));
+    }
+
+    /** Complementos pausados que deixaram algum item sem poder ser pedido (grupo obrigatório sem opção suficiente). */
+    static List<MensagensItens.Obrigatorio> obrigatorios(Cardapio c, List<Pausa> pausas) {
+        List<MensagensItens.Obrigatorio> out = new ArrayList<>();
+        Map<String, List<CardapioModelos.UsoObrigatorio>> usos = null;
+        for (Pausa p : pausas) {
+            if (!CardapioModelos.COMPLEMENTO.equals(p.tipo()) || !"PAUSADO".equals(p.problema())) {
+                continue;
+            }
+            if (usos == null) {
+                usos = CardapioModelos.usosObrigatorios(c);
+            }
+            // só quando trava: o grupo obrigatório ficou sem opção e o item não pode ser pedido
+            List<CardapioModelos.UsoObrigatorio> u = usos.getOrDefault(p.catalogId() + "|" + p.entidadeId(), List.of())
+                    .stream().filter(CardapioModelos.UsoObrigatorio::bloqueado).toList();
+            if (!u.isEmpty()) {
+                out.add(new MensagensItens.Obrigatorio(p, u));
+            }
+        }
+        return out;
     }
 
     /** Uma mensagem por grupo, juntando todas as lojas dele. */
     void despachar(List<Mudancas> mudancas) {
+        if (mudancas.isEmpty()) {
+            return;
+        }
+        // complemento obrigatório pausado: avisa na hora, mesmo com o aviso geral desligado (trava o pedido do item)
+        if (cfg.avisarObrigatorios()) {
+            enviarPorGrupo(mudancas, "itens-obrigatorio", MensagensItens::mensagemObrigatorios);
+        }
         // aviso na hora desligado (MONITOR_ITENS_AVISAR_PAUSAS=false): as pausas ficam registradas e entram no resumo do dia
-        if (mudancas.isEmpty() || !cfg.avisarPausas()) {
+        if (!cfg.avisarPausas()) {
             return;
         }
         List<Grupo> todos = grupos.listar(true);
@@ -227,6 +255,25 @@ public class MonitorItensService {
             String texto = MensagensItens.mensagem(lista, false, zona, agora());
             if (!texto.isBlank()) {
                 envio.enviar("itens", g, texto);
+            }
+        });
+    }
+
+    private void enviarPorGrupo(List<Mudancas> mudancas, String tipo,
+                                java.util.function.Function<List<Mudancas>, String> montar) {
+        List<Grupo> todos = grupos.listar(true);
+        Map<Long, List<Mudancas>> porGrupo = new LinkedHashMap<>();
+        Map<Long, Grupo> grupoPorId = new HashMap<>();
+        for (Mudancas m : mudancas) {
+            for (Grupo g : GrupoWhatsappRepository.gruposDaLoja(todos, m.merchantId())) {
+                porGrupo.computeIfAbsent(g.id(), k -> new ArrayList<>()).add(m);
+                grupoPorId.put(g.id(), g);
+            }
+        }
+        porGrupo.forEach((id, lista) -> {
+            String texto = montar.apply(lista);
+            if (!texto.isBlank()) {
+                envio.enviar(tipo, grupoPorId.get(id), texto);
             }
         });
     }
