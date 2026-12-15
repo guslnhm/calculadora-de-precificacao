@@ -124,4 +124,42 @@ public final class CardapioModelos {
         }
         return out;
     }
+
+    /** Um item em que o complemento está num grupo obrigatório; bloqueado = o grupo ficou sem opções suficientes. */
+    public record UsoObrigatorio(String item, String grupo, boolean bloqueado) {
+    }
+
+    /**
+     * Onde cada complemento é obrigatório: chave catalogId|opcaoId → itens (disponíveis) que têm esse complemento
+     * num grupo com mínimo ≥ 1. bloqueado quando o grupo tem menos opções disponíveis que o mínimo: o cliente não
+     * consegue escolher, e o item fica impossível de pedir.
+     */
+    public static java.util.Map<String, List<UsoObrigatorio>> usosObrigatorios(Cardapio c) {
+        java.util.Map<String, List<UsoObrigatorio>> out = new java.util.HashMap<>();
+        for (Catalogo cat : c.catalogos()) {
+            for (Categoria k : cat.categorias()) {
+                if (PAUSADO.equals(k.status())) {
+                    continue;
+                }
+                for (Item i : k.itens()) {
+                    if (i.pausado()) {
+                        continue;
+                    }
+                    for (Grupo g : i.grupos()) {
+                        int min = g.min() == null ? 0 : g.min();
+                        if (min < 1 || g.opcoes().isEmpty()) {
+                            continue;
+                        }
+                        long disponiveis = g.opcoes().stream().filter(o -> !o.pausada()).count();
+                        boolean bloqueado = PAUSADO.equals(g.status()) || disponiveis < min;
+                        for (Opcao o : g.opcoes()) {
+                            out.computeIfAbsent(cat.id() + "|" + o.id(), x -> new ArrayList<>())
+                                    .add(new UsoObrigatorio(i.nome(), g.nome(), bloqueado));
+                        }
+                    }
+                }
+            }
+        }
+        return out;
+    }
 }

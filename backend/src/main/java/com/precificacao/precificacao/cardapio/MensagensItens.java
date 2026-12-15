@@ -38,10 +38,62 @@ public final class MensagensItens {
     }
 
     /** O que mudou numa loja num ciclo. */
-    public record Mudancas(String merchantId, String loja, List<Pausa> pausados, List<Retorno> voltaram) {
+    public record Mudancas(String merchantId, String loja, List<Pausa> pausados, List<Retorno> voltaram,
+                           List<Obrigatorio> obrigatorios) {
+        public Mudancas(String merchantId, String loja, List<Pausa> pausados, List<Retorno> voltaram) {
+            this(merchantId, loja, pausados, voltaram, List.of());
+        }
+
         public boolean vazia() {
             return pausados.isEmpty() && voltaram.isEmpty();
         }
+    }
+
+    /** Complemento obrigatório pausado e os itens em que ele é obrigatório. */
+    public record Obrigatorio(Pausa pausa, List<CardapioModelos.UsoObrigatorio> usos) {
+    }
+
+    /**
+     * Aviso na hora de complemento obrigatório pausado. Ex.:
+     * <pre>
+     * 🚨 *Burger Moema*
+     * ⏸️ *Complemento obrigatório pausado:* Coca 350ml
+     * ⛔ *Não dá para pedir:* Combo X-Bacon (grupo "Escolha a bebida" ficou sem opção)
+     * ⚠️ *Ainda dá para pedir, com outras opções:* X-Salada
+     * </pre>
+     */
+    public static String mensagemObrigatorios(List<Mudancas> lojas) {
+        List<String> blocos = new ArrayList<>();
+        for (Mudancas m : lojas) {
+            if (m.obrigatorios() == null || m.obrigatorios().isEmpty()) {
+                continue;
+            }
+            List<String> l = new ArrayList<>();
+            l.add("🚨 *" + m.loja() + "*");
+            for (Obrigatorio o : m.obrigatorios()) {
+                l.add("⏸️ *Complemento obrigatório pausado:* " + o.pausa().nome() + contexto(o.pausa().contexto()));
+                List<String> bloqueados = new ArrayList<>(new LinkedHashSet<>(o.usos().stream()
+                        .filter(CardapioModelos.UsoObrigatorio::bloqueado)
+                        .map(u -> u.item() + " (grupo \"" + u.grupo() + "\" ficou sem opção)").toList()));
+                List<String> outros = new ArrayList<>(new LinkedHashSet<>(o.usos().stream()
+                        .filter(u -> !u.bloqueado()).map(CardapioModelos.UsoObrigatorio::item).toList()));
+                if (!bloqueados.isEmpty()) {
+                    l.add("⛔ *Item indisponível: o cliente não consegue pedir* " + juntar(bloqueados));
+                }
+                if (!outros.isEmpty()) {
+                    l.add("⚠️ Ainda dá para pedir com outra opção, mas fica sem esta: " + juntar(outros));
+                }
+            }
+            l.add("Se o complemento obrigatório acaba, o item fica pausado na prática: reative o complemento ou ajuste o grupo.");
+            blocos.add(String.join("\n", l));
+        }
+        return String.join(Mensagens.SEPARADOR, blocos);
+    }
+
+    private static String juntar(List<String> nomes) {
+        int max = 8;
+        String s = String.join(", ", nomes.subList(0, Math.min(max, nomes.size())));
+        return nomes.size() > max ? s + " e mais " + (nomes.size() - max) : s;
     }
 
     public static String mensagem(List<Mudancas> lojas, boolean incluirRetornos, ZoneId zona, OffsetDateTime agora) {
