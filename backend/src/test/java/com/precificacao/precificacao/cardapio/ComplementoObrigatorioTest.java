@@ -60,7 +60,8 @@ class ComplementoObrigatorioTest {
         String texto = MensagensItens.mensagemObrigatorios(List.of(new Mudancas("m", "Burger Moema", List.of(), List.of(), obs)));
         assertThat(texto).isEqualTo("""
                 🚨 *Burger Moema*
-                ⛔ *Item indisponível por falta de complemento obrigatório:* Combo X-Bacon
+                ⛔ *Item indisponível por falta de complemento obrigatório:*
+                • Combo X-Bacon
                 Complemento pausado: Coca 350ml (grupo "Escolha a bebida" ficou sem opção). O cliente não consegue pedir \
                 o item até o complemento voltar.""");
     }
