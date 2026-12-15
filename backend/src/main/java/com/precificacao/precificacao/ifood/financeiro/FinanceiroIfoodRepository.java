@@ -49,7 +49,11 @@ public class FinanceiroIfoodRepository {
                     WHERE (ifood_fin_venda.status, ifood_fin_venda.itens, ifood_fin_venda.saldo, ifood_fin_venda.repasse_previsto,
                            ifood_fin_venda.super_cancelamento, ifood_fin_venda.super_chamado, ifood_fin_venda.super_versao)
                       IS DISTINCT FROM (EXCLUDED.status, EXCLUDED.itens, EXCLUDED.saldo, EXCLUDED.repasse_previsto,
-                           EXCLUDED.super_cancelamento, EXCLUDED.super_chamado, EXCLUDED.super_versao)""",
+                           EXCLUDED.super_cancelamento, EXCLUDED.super_chamado, EXCLUDED.super_versao)
+                      -- o iFood às vezes devolve uma venda já faturada vazia (bag 0, sem lançamentos): não apaga o que
+                      -- já tínhamos; a venda só é trocada por uma sem valores se o status mudou
+                      AND NOT (EXCLUDED.itens IS NULL AND ifood_fin_venda.itens IS NOT NULL
+                               AND EXCLUDED.status IS NOT DISTINCT FROM ifood_fin_venda.status)""",
                     merchantId, v.saleId(), v.shortId(), v.criadoEm(), d(v.dia()), v.status(), v.canal(), v.tipoEntrega(),
                     v.itens(), v.taxaEntrega(), v.taxaServico(), v.beneficioIfood(), v.beneficioLoja(),
                     v.beneficioOutros(), v.comissao(), v.taxaPagamento(), v.outros(), v.saldo(), v.pagamento(),
