@@ -515,6 +515,14 @@ export const lojaIfoodApi = {
   definirHorarios: (m, dias) => requisicao("PUT", `/ifood/lojas/${encodeURIComponent(m)}/horarios`, dias),
 };
 
+// Lojas da calculadora ligadas às unidades do iFood
+export const lojasIfoodApi = {
+  painel: () => requisicao("GET", "/lojas-ifood"),
+  vincular: (lojaId, merchantIds, principal) => requisicao("PUT", `/lojas-ifood/${lojaId}`, { merchantIds, principal }),
+  aceitarSugestoes: () => requisicao("POST", "/lojas-ifood/aceitar-sugestoes"),
+  criar: (merchantId) => requisicao("POST", "/lojas-ifood/criar", { merchantId }),
+};
+
 export const reajusteApi = {
   todasLojasIfood: () => requisicao("GET", "/reajuste/lojas-ifood"),
   loja: (lojaId) => requisicao("GET", `/reajuste/${lojaId}`),
