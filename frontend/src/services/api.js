@@ -525,6 +525,33 @@ export const cmvApi = {
   historico: (itemId) => requisicao("GET", `/cmv/itens/${itemId}/historico`),
   cardapioIfood: (lojaId) => requisicao("GET", `/cmv/lojas/${lojaId}/cardapio-ifood`),
   importarIfood: (lojaId, ifoodIds) => requisicao("POST", `/cmv/lojas/${lojaId}/importar-ifood`, { ifoodIds }),
+  lerPlanilha: async (lojaId, arquivo) => {
+    const formData = new FormData();
+    formData.append("arquivo", arquivo);
+    const token = getToken();
+    const response = await fetch(`${API_BASE_URL}/cmv/lojas/${lojaId}/planilha`, {
+      method: "POST",
+      headers: { ...(token ? { Authorization: token } : {}) },
+      body: formData,
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(body.mensagem || "Erro ao ler a planilha");
+    return body;
+  },
+  salvarPlanilha: (lojaId, linhas) => requisicao("POST", `/cmv/lojas/${lojaId}/planilha/salvar`, { linhas }),
+  baixarModelo: async (lojaId, nomeArquivo) => {
+    const response = await fetch(`${API_BASE_URL}/cmv/lojas/${lojaId}/planilha-modelo`, { headers: getHeaders() });
+    if (!response.ok) throw new Error(`Erro ${response.status} ao gerar a planilha`);
+    const blob = await response.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = nomeArquivo || `custos-loja-${lojaId}.xlsx`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  },
   atualizarPrecos: (lojaId, itemIds) => requisicao("POST", `/cmv/lojas/${lojaId}/atualizar-precos`, { itemIds: itemIds || [] }),
 };
 
