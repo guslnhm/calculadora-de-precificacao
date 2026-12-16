@@ -33,8 +33,8 @@ public class FinanceiroIfoodRepository {
                     INSERT INTO ifood_fin_venda (merchant_id, sale_id, short_id, criado_em, dia, status, canal, tipo_entrega,
                         itens, taxa_entrega, taxa_servico, beneficio_ifood, beneficio_loja, beneficio_outros, comissao,
                         taxa_pagamento, outros, saldo, pagamento, responsavel, repasse_previsto, json, atualizado_em,
-                        super_cancelamento, super_chamado, super_codigo, super_entregue, super_valor, super_versao)
-                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, now(), ?,?,?,?,?,?)
+                        super_cancelamento, super_chamado, super_codigo, super_entregue, super_valor, super_versao, pronto)
+                    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, now(), ?,?,?,?,?,?,?)
                     ON CONFLICT (merchant_id, sale_id) DO UPDATE SET short_id = EXCLUDED.short_id, criado_em = EXCLUDED.criado_em,
                         dia = EXCLUDED.dia, status = EXCLUDED.status, canal = EXCLUDED.canal, tipo_entrega = EXCLUDED.tipo_entrega,
                         itens = EXCLUDED.itens, taxa_entrega = EXCLUDED.taxa_entrega, taxa_servico = EXCLUDED.taxa_servico,
@@ -45,11 +45,12 @@ public class FinanceiroIfoodRepository {
                         repasse_previsto = EXCLUDED.repasse_previsto, json = EXCLUDED.json, atualizado_em = now(),
                         super_cancelamento = EXCLUDED.super_cancelamento, super_chamado = EXCLUDED.super_chamado,
                         super_codigo = EXCLUDED.super_codigo, super_entregue = EXCLUDED.super_entregue,
-                        super_valor = EXCLUDED.super_valor, super_versao = EXCLUDED.super_versao
+                        super_valor = EXCLUDED.super_valor, super_versao = EXCLUDED.super_versao, pronto = EXCLUDED.pronto
                     WHERE (ifood_fin_venda.status, ifood_fin_venda.itens, ifood_fin_venda.saldo, ifood_fin_venda.repasse_previsto,
-                           ifood_fin_venda.super_cancelamento, ifood_fin_venda.super_chamado, ifood_fin_venda.super_versao)
+                           ifood_fin_venda.super_cancelamento, ifood_fin_venda.super_chamado, ifood_fin_venda.super_versao,
+                           ifood_fin_venda.pronto)
                       IS DISTINCT FROM (EXCLUDED.status, EXCLUDED.itens, EXCLUDED.saldo, EXCLUDED.repasse_previsto,
-                           EXCLUDED.super_cancelamento, EXCLUDED.super_chamado, EXCLUDED.super_versao)
+                           EXCLUDED.super_cancelamento, EXCLUDED.super_chamado, EXCLUDED.super_versao, EXCLUDED.pronto)
                       -- o iFood às vezes devolve uma venda já faturada vazia (bag 0, sem lançamentos): não apaga o que
                       -- já tínhamos; a venda só é trocada por uma sem valores se o status mudou
                       AND NOT (EXCLUDED.itens IS NULL AND ifood_fin_venda.itens IS NOT NULL
@@ -58,7 +59,7 @@ public class FinanceiroIfoodRepository {
                     v.itens(), v.taxaEntrega(), v.taxaServico(), v.beneficioIfood(), v.beneficioLoja(),
                     v.beneficioOutros(), v.comissao(), v.taxaPagamento(), v.outros(), v.saldo(), v.pagamento(),
                     v.responsavel(), d(v.repassePrevisto()), v.json(), sv.cancelamento(), sv.chamado(), sv.codigo(),
-                    sv.entregue(), sv.valor(), SuperVenda.VERSAO);
+                    sv.entregue(), sv.valor(), SuperVenda.VERSAO, pronto(v.json()));
         }
     }
 
@@ -510,6 +511,19 @@ public class FinanceiroIfoodRepository {
                     out.put(rs.getInt(1), rs.getInt(2));
                 }, args.toArray());
         return out;
+    }
+
+    /** A loja marcou o pedido como pronto (evento READY_TO_DELIVER)? null = sem o json da venda. */
+    static Boolean pronto(String json) {
+        return json == null ? null : json.contains("\"READY_TO_DELIVER\"");
+    }
+
+    /** Preenche "pronto" das vendas antigas a partir do json guardado; devolve quantas atualizou (0 = acabou). */
+    public int preencherProntos(int limite) {
+        return jdbc.update("""
+                UPDATE ifood_fin_venda SET pronto = position('"READY_TO_DELIVER"' IN json) > 0
+                WHERE ctid IN (SELECT ctid FROM ifood_fin_venda WHERE pronto IS NULL AND json IS NOT NULL LIMIT ?)""",
+                limite);
     }
 
     // ------------------------------------------------------------------ Super (cancelamentos e chamados da API Sales)

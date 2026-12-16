@@ -416,6 +416,11 @@ export default function BoletimLoja({ dados, onAtualizar, somenteLeitura = false
     .map((s, i) => (s.alteracaoCardapio ? { indice: i, rotulo: "Alteração de cardápio" } : null))
     .filter(Boolean);
   const conversaoBoa = a.conversao != null && a.conversao >= META_CONVERSAO;
+  // % de conclusão (iFood): pedidos concluídos marcados como pronto ÷ concluídos; o último ponto da série é o período
+  const prontoAtual = serie.length ? serie[serie.length - 1].pronto : null;
+  const prontoAnterior = serie.length > 1 ? serie[serie.length - 2].pronto : null;
+  const deltaPronto = prontoAtual && prontoAnterior ? (prontoAtual.taxa - prontoAnterior.taxa) * 100 : null;
+  const temPronto = serie.some((s) => s.pronto);
   const filtro = dados.filtro || "TODAS";
   const plats = dados.plataformas || [];
   const duas = plats.length > 1;
@@ -480,6 +485,11 @@ export default function BoletimLoja({ dados, onAtualizar, somenteLeitura = false
         <Cartao titulo="% de cancelamento" valor={percentual(a.taxaCancelamento)}
                 delta={variacao(v.taxaCancelamento, { pontos: true, inverso: true })}
                 nota={a.taxaCancelamento == null ? undefined : "cancelados ÷ total de pedidos"} />
+        {temPronto && (
+          <Cartao titulo="% de conclusão" valor={percentual(prontoAtual?.taxa)}
+                  delta={variacao(deltaPronto, { pontos: true })}
+                  nota={prontoAtual ? `${inteiro(prontoAtual.prontos)} de ${inteiro(prontoAtual.concluidos)} pedidos com "pronto" (iFood)` : "sem pedidos do iFood no período"} />
+        )}
         <Cartao titulo="Novos clientes" valor={inteiro(a.novosClientes)} delta={variacao(v.novosClientes)} nota={nota99(n99?.novosClientes != null)} />
         <Cartao titulo="Repasse" valor={reaisCurto(a.repasse)} delta={variacao(v.repasse)}
                 nota={a.repasse == null ? (so99 ? undefined : duas && filtro === "TODAS" ? "falta o repasse do iFood" : somenteLeitura ? "ainda não lançado" : "lance abaixo") : "líquido + recebido via loja"} />
@@ -540,6 +550,12 @@ export default function BoletimLoja({ dados, onAtualizar, somenteLeitura = false
           <GraficoLinha rotulos={rotulos} formato={(n) => percentual(n)}
                         series={[{ nome: "Conversão", cor: cor.serie1, valores: val("conversao") }]} />
         </Bloco>
+        {temPronto && (
+          <Bloco titulo="% de conclusão" subtitulo='pedidos do iFood marcados como "pronto" ÷ concluídos'>
+            <GraficoLinha rotulos={rotulos} formato={(n) => percentual(n)}
+                          series={[{ nome: "% de conclusão", cor: cor.serie1, valores: serie.map((s) => s.pronto?.taxa ?? null) }]} />
+          </Bloco>
+        )}
         <Bloco titulo="Ticket médio">
           <GraficoLinha rotulos={rotulos} formato={(n, eixo) => (eixo ? `R$ ${Math.round(n)}` : reais(n))}
                         series={[{ nome: "Ticket médio", cor: cor.serie1, valores: val("ticket") }]} />
