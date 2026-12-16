@@ -1,6 +1,8 @@
 package com.precificacao.precificacao.controller;
 
 import com.precificacao.precificacao.lojaifood.VinculoLojasService;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -50,5 +52,10 @@ public class VinculoLojasController {
     public Map<String, Object> criar(@RequestBody CriarRequest req) {
         long id = service.criarDoIfood(req.merchantId());
         return Map.of("lojaId", id, "painel", service.painel());
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<Map<String, Object>> recusado(IllegalArgumentException e) {
+        return ResponseEntity.badRequest().body(Map.of("erro", "RECUSADO", "mensagem", e.getMessage()));
     }
 }
