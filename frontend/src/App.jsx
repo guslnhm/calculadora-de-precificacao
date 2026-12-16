@@ -1,6 +1,7 @@
 /*import { Link, Route, Routes, useLocation } from "react-router-dom";
 import LojasPage from "./pages/LojasPage";
 import ItensPage from "./pages/ItensPage";
+import CmvPage from "./pages/CmvPage";
 import SimulacaoPage from "./pages/SimulacaoPage";
 
 function NavLink({ to, children }) {
@@ -175,7 +176,7 @@ function AreaLogada({ onSair }) {
           }} />
         )}
         <NavMobile
-          links={mentorado ? [] : LINKS}
+          links={mentorado ? LINKS_MENTORADO : LINKS}
           area={mentorado ? "Painel de resultados" : "Consultoria"}
           usuarioNome={usuarioNome}
           onTrocarSenha={() => setTrocandoSenha(true)}
@@ -198,7 +199,7 @@ function AreaLogada({ onSair }) {
         }} />
       )}
       <NavWeb
-        links={mentorado ? [] : LINKS}
+        links={mentorado ? LINKS_MENTORADO : LINKS}
         area={mentorado ? "Painel de resultados" : "Consultoria"}
         usuarioNome={usuarioNome}
         onTrocarSenha={() => setTrocandoSenha(true)}
@@ -221,6 +222,7 @@ const LINKS = [
   { to: "/painel", rotulo: "Painel", curto: "Painel", icone: "painel", principal: true },
   { to: "/", rotulo: "Lojas", curto: "Lojas", icone: "lojas", principal: true, grupo: "Lojas" },
   { to: "/itens", rotulo: "Itens", grupo: "Lojas" },
+  { to: "/cmv", rotulo: "CMV", grupo: "Lojas" },
   { to: "/simulacao", rotulo: "Calculadora iFood", curto: "Calcular", icone: "calc", principal: true, grupo: "Calculadoras" },
   { to: "/simulacao-reversa", rotulo: "Calculadora Reversa iFood", grupo: "Calculadoras" },
   { to: "/simulacao-99", rotulo: "Calculadora 99Food", grupo: "Calculadoras" },
@@ -232,11 +234,18 @@ const LINKS = [
   { to: "/acessos", rotulo: "Acessos" },
 ]
 
+/** Links do mentorado: o painel de resultados e o controle de CMV da loja dele. */
+const LINKS_MENTORADO = [
+  { to: "/painel", rotulo: "Painel", curto: "Painel", icone: "painel", principal: true },
+  { to: "/cmv", rotulo: "CMV dos itens", curto: "CMV", icone: "lojas", principal: true },
+];
+
 function rotas(mentorado) {
   if (mentorado) {
     return (
       <Routes>
         <Route path="/painel" element={<PainelPage mentorado />} />
+        <Route path="/cmv" element={<CmvPage mentorado />} />
         <Route path="*" element={<Navigate to="/painel" replace />} />
       </Routes>
     );
@@ -245,6 +254,7 @@ function rotas(mentorado) {
     <Routes>
       <Route path="/" element={<LojasPage />} />
       <Route path="/itens" element={<ItensPage />} />
+      <Route path="/cmv" element={<CmvPage />} />
       <Route path="/simulacao" element={<SimulacaoPage />} />
       <Route path="/simulacao-reversa" element={<SimulacaoReversaPage />} />
       <Route path="/simulacao-99" element={<Simulacao99Page />} />

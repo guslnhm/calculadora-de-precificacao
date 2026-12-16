@@ -1,0 +1,383 @@
+import { useEffect, useMemo, useState } from "react";
+import { cmvApi } from "../services/api";
+import { cores, pilula, s } from "../components/monitor/ui";
+import { reais, lerPreco } from "../components/cardapio/Controles";
+
+// Controle de CMV da loja: CMV editável a qualquer momento (com histórico), CMV % e lucro com o preço do iFood,
+// e "não será mais comercializado". Mentorado: só a(s) loja(s) dele.
+
+const FILTROS = [
+  { id: "VENDENDO", rotulo: "À venda" },
+  { id: "SEM_CMV", rotulo: "Sem CMV" },
+  { id: "PARADOS", rotulo: "Não serão mais vendidos" },
+];
+
+const FONTES = { CADASTRO: "cadastro", MANUAL: "edição", PLANILHA: "planilha de custos", IMPORTACAO: "importação" };
+
+function normalizar(t) {
+  return String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+}
+
+function num(v) {
+  return v == null ? null : Number(v);
+}
+
+function pct(v, casas = 1) {
+  return v == null ? "—" : `${Number(v).toLocaleString("pt-BR", { minimumFractionDigits: casas, maximumFractionDigits: casas })}%`;
+}
+
+function data(v) {
+  if (!v) return "—";
+  const d = new Date(v);
+  const hoje = new Date();
+  if (d.toDateString() === hoje.toDateString()) return "hoje";
+  return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: d.getFullYear() === hoje.getFullYear() ? undefined : "2-digit" });
+}
+
+function paraTexto(v) {
+  return v == null ? "" : Number(v).toFixed(2).replace(".", ",");
+}
+
+function CampoCmv({ item, onSalvar, ocupado }) {
+  const [texto, setTexto] = useState(paraTexto(item.cmv));
+  useEffect(() => setTexto(paraTexto(item.cmv)), [item.cmv]);
+  function salvar() {
+    const novo = texto.trim() === "" ? null : lerPreco(texto);
+    if (texto.trim() !== "" && (novo == null || Number.isNaN(novo))) {
+      setTexto(paraTexto(item.cmv));
+      return;
+    }
+    const atual = num(item.cmv);
+    if ((novo == null && atual == null) || (novo != null && atual != null && Math.abs(novo - atual) < 0.005)) return;
+    onSalvar(item, novo);
+  }
+  return (
+    <input
+      value={texto}
+      disabled={ocupado}
+      inputMode="decimal"
+      placeholder="preencher"
+      aria-label={`CMV de ${item.nome}`}
+      onChange={(e) => setTexto(e.target.value)}
+      onBlur={salvar}
+      onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
+      onClick={(e) => e.stopPropagation()}
+      style={{ ...s.input, width: 96, textAlign: "right", borderColor: item.cmv == null ? cores.laranja : undefined }}
+    />
+  );
+}
+
+function Historico({ item, mudancas }) {
+  if (!item) {
+    return <div style={s.suave}>Clique num item para ver o histórico do CMV.</div>;
+  }
+  const pontos = [...(mudancas || [])].filter((m) => m.cmv != null).reverse().slice(-6);
+  const max = Math.max(...pontos.map((m) => Number(m.cmv)), 0.01);
+  const primeiro = pontos.length ? Number(pontos[0].cmv) : null;
+  const ultimo = pontos.length ? Number(pontos[pontos.length - 1].cmv) : null;
+  const subiu = primeiro && ultimo ? ((ultimo - primeiro) / primeiro) * 100 : null;
+  return (
+    <div style={{ display: "grid", gap: 14 }}>
+      <div>
+        <div style={{ ...s.suave, textTransform: "uppercase", fontWeight: 600, fontSize: 12 }}>Histórico de CMV</div>
+        <div style={{ fontWeight: 800, fontSize: 18, marginTop: 4 }}>{item.nome}</div>
+        <div style={s.suave}>Preço no iFood: {item.precoIfood != null ? reais(item.precoIfood) : "não informado"}</div>
+      </div>
+      {mudancas == null && <div style={s.suave}>Carregando…</div>}
+      {pontos.length > 0 && (
+        <div>
+          <div style={{ display: "flex", alignItems: "flex-end", gap: 8, height: 120, padding: "8px 2px", borderBottom: `1px solid ${cores.borda}` }}>
+            {pontos.map((m, i) => (
+              <div key={i} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 4 }}>
+                <span style={{ fontSize: 12, fontWeight: 700 }}>{paraTexto(m.cmv)}</span>
+                <div style={{ width: "100%", height: Math.max(8, (Number(m.cmv) / max) * 82), borderRadius: "6px 6px 0 0",
+                              background: i === pontos.length - 1 ? cores.azul : "#9DBFDD" }} />
+              </div>
+            ))}
+          </div>
+          <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
+            {pontos.map((m, i) => <span key={i} style={{ flex: 1, textAlign: "center", ...s.suave, fontSize: 12 }}>{data(m.quando)}</span>)}
+          </div>
+        </div>
+      )}
+      <div style={{ display: "grid", gap: 10 }}>
+        {(mudancas || []).map((m, i) => {
+          const varia = m.cmv != null && m.anterior != null && Number(m.anterior) > 0
+            ? ((Number(m.cmv) - Number(m.anterior)) / Number(m.anterior)) * 100 : null;
+          return (
+            <div key={i} style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
+              <div>
+                <b>{m.cmv != null ? reais(m.cmv) : "sem CMV"}</b> · {data(m.quando)}
+                <div style={{ ...s.suave, fontSize: 12 }}>{FONTES[m.fonte] || m.fonte}{m.usuario ? ` · por ${m.usuario}` : ""}</div>
+              </div>
+              {varia != null && Math.abs(varia) >= 0.05 && (
+                <span style={{ ...pilula(varia > 0 ? cores.vermelho : cores.verde), alignSelf: "center" }}>
+                  {varia > 0 ? "▲" : "▼"} {pct(Math.abs(varia))}
+                </span>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      {subiu != null && subiu >= 5 && item.precoIfood != null && (
+        <div style={{ background: "rgba(244,184,63,0.18)", borderRadius: 12, padding: 12, fontSize: 13 }}>
+          O CMV subiu {pct(subiu, 0)} desde {data(pontos[0].quando)}. Hoje ele é {pct(item.cmvPercentual)} do preço no iFood.
+        </div>
+      )}
+    </div>
+  );
+}
+
+function NovoItem({ ocupado, onCriar, onCancelar }) {
+  const [nome, setNome] = useState("");
+  const [cmv, setCmv] = useState("");
+  const [preco, setPreco] = useState("");
+  return (
+    <form
+      style={{ ...s.card, display: "flex", flexWrap: "wrap", gap: 10, alignItems: "flex-end" }}
+      onSubmit={(e) => { e.preventDefault(); onCriar({ nome, cmv: cmv ? lerPreco(cmv) : null, precoIfood: preco ? lerPreco(preco) : null }); }}
+    >
+      <label style={{ ...s.label, flex: "2 1 220px" }}>Nome do item
+        <input style={s.input} value={nome} onChange={(e) => setNome(e.target.value)} required autoFocus />
+      </label>
+      <label style={{ ...s.label, flex: "1 1 120px" }}>CMV (R$)
+        <input style={s.input} value={cmv} onChange={(e) => setCmv(e.target.value)} inputMode="decimal" placeholder="opcional" />
+      </label>
+      <label style={{ ...s.label, flex: "1 1 140px" }}>Preço no iFood (R$)
+        <input style={s.input} value={preco} onChange={(e) => setPreco(e.target.value)} inputMode="decimal" placeholder="opcional" />
+      </label>
+      <div style={{ display: "flex", gap: 8 }}>
+        <button type="submit" style={s.botao} disabled={ocupado}>Criar item</button>
+        <button type="button" style={s.botaoSec} onClick={onCancelar}>Cancelar</button>
+      </div>
+    </form>
+  );
+}
+
+export default function CmvPage({ mentorado = false }) {
+  const [lojas, setLojas] = useState(null);
+  const [lojaId, setLojaId] = useState("");
+  const [dados, setDados] = useState(null);
+  const [erro, setErro] = useState("");
+  const [aviso, setAviso] = useState("");
+  const [ocupado, setOcupado] = useState(false);
+  const [filtro, setFiltro] = useState("VENDENDO");
+  const [busca, setBusca] = useState("");
+  const [selecionado, setSelecionado] = useState(null);
+  const [historico, setHistorico] = useState(null);
+  const [novo, setNovo] = useState(false);
+
+  useEffect(() => {
+    cmvApi.lojas().then((l) => {
+      setLojas(l);
+      const salvo = (() => { try { return localStorage.getItem("cmv.loja"); } catch { return null; } })();
+      const escolhida = l.find((x) => String(x.id) === salvo) || l[0];
+      if (escolhida) setLojaId(String(escolhida.id));
+    }).catch((e) => setErro(e.message));
+  }, []);
+
+  useEffect(() => {
+    if (!lojaId) return;
+    try { localStorage.setItem("cmv.loja", lojaId); } catch { /* sem armazenamento */ }
+    setDados(null);
+    setSelecionado(null);
+    setHistorico(null);
+    cmvApi.loja(lojaId).then(setDados).catch((e) => setErro(e.message));
+  }, [lojaId]);
+
+  useEffect(() => {
+    if (!selecionado) return;
+    setHistorico(null);
+    cmvApi.historico(selecionado).then(setHistorico).catch(() => setHistorico([]));
+  }, [selecionado, dados]);
+
+  async function recarregar() {
+    setDados(await cmvApi.loja(lojaId));
+  }
+
+  async function salvarCmv(item, valor) {
+    setOcupado(true);
+    setErro("");
+    try {
+      await cmvApi.salvarCmv(item.id, valor);
+      await recarregar();
+      setSelecionado(item.id);
+    } catch (e) {
+      setErro(e.message);
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  async function marcarVendendo(item, valor) {
+    setOcupado(true);
+    setErro("");
+    try {
+      await cmvApi.comercializado(item.id, valor);
+      await recarregar();
+      setAviso(valor ? `“${item.nome}” voltou para a lista de itens à venda.` : `“${item.nome}” marcado como não será mais comercializado.`);
+    } catch (e) {
+      setErro(e.message);
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  async function criar(item) {
+    setOcupado(true);
+    setErro("");
+    try {
+      setDados(await cmvApi.novoItem(lojaId, item));
+      setNovo(false);
+      setAviso(`Item “${item.nome}” criado.`);
+    } catch (e) {
+      setErro(e.message);
+    } finally {
+      setOcupado(false);
+    }
+  }
+
+  const itens = useMemo(() => {
+    if (!dados) return [];
+    const b = normalizar(busca);
+    return dados.itens.filter((i) => {
+      if (b && !normalizar(i.nome).includes(b)) return false;
+      if (filtro === "PARADOS") return !i.comercializado;
+      if (!i.comercializado) return false;
+      if (filtro === "SEM_CMV") return i.cmv == null;
+      return true;
+    });
+  }, [dados, filtro, busca]);
+
+  const itemSel = dados?.itens.find((i) => i.id === selecionado) || null;
+  const r = dados?.resumo || {};
+  const contagem = { VENDENDO: r.vendendo, SEM_CMV: r.semCmv, PARADOS: r.naoComercializados };
+
+  return (
+    <div style={s.page}>
+      <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "flex-end", gap: 12 }}>
+        <div>
+          <div style={{ ...s.suave, textTransform: "uppercase", fontWeight: 600, fontSize: 12 }}>Controle de CMV</div>
+          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12, marginTop: 4 }}>
+            <h2 style={{ ...s.titulo, margin: 0 }}>{dados?.nome || "CMV"}</h2>
+            {lojas && lojas.length > 1 && (
+              <label style={{ display: "flex", alignItems: "center", gap: 6, ...s.suave }}>Trocar loja
+                <select style={{ ...s.input, width: "auto" }} value={lojaId} onChange={(e) => setLojaId(e.target.value)}>
+                  {lojas.map((l) => <option key={l.id} value={l.id}>{l.nome}</option>)}
+                </select>
+              </label>
+            )}
+          </div>
+          {dados && (
+            <div style={{ ...s.suave, marginTop: 6 }}>
+              {dados.unidades.length === 0
+                ? (mentorado ? "Loja ainda sem unidade do iFood ligada." : "Loja ainda não ligada ao iFood (ligue na aba Lojas).")
+                : `Ligada a ${dados.unidades.length === 1 ? dados.unidades[0].nome : `${dados.unidades.length} unidades do iFood (principal: ${dados.unidades[0].nome})`}`}
+            </div>
+          )}
+        </div>
+        {dados && (
+          <button type="button" style={s.botao} onClick={() => setNovo(true)} disabled={novo}>+ Novo item</button>
+        )}
+      </div>
+
+      {erro && <div style={s.erro}>{erro}</div>}
+      {aviso && <div style={s.ok}>{aviso}</div>}
+      {lojas && lojas.length === 0 && (
+        <div style={s.vazio}>
+          {mentorado ? "Sua loja ainda não está no controle de CMV. Fale com a consultoria para ligar." : "Nenhuma loja cadastrada."}
+        </div>
+      )}
+      {lojaId && !dados && !erro && <div style={s.suave}>Carregando…</div>}
+
+      {dados && (
+        <>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(180px, 100%), 1fr))", gap: 12 }}>
+            {[
+              ["Itens à venda", r.vendendo, r.naoComercializados ? `+ ${r.naoComercializados} não serão mais vendidos` : ""],
+              ["Sem CMV", r.semCmv, r.semCmv ? "preencha para ver a margem" : "todos preenchidos", r.semCmv ? cores.vermelho : undefined],
+              ["CMV médio", r.cmvMedio != null ? pct(r.cmvMedio) : "—", "do preço no iFood"],
+              ["CMV sem atualizar há 60+ dias", r.cmvAntigo, "vale revisar"],
+            ].map(([t, v, n, c]) => (
+              <div key={t} style={s.card}>
+                <div style={{ ...s.suave, textTransform: "uppercase", fontWeight: 600, fontSize: 12 }}>{t}</div>
+                <div style={{ fontSize: 28, fontWeight: 800, marginTop: 6, color: c }}>{v ?? "—"}</div>
+                {n && <div style={{ ...s.suave, marginTop: 2 }}>{n}</div>}
+              </div>
+            ))}
+          </div>
+
+          {novo && <NovoItem ocupado={ocupado} onCriar={criar} onCancelar={() => setNovo(false)} />}
+
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 16, alignItems: "flex-start" }}>
+            <div style={{ ...s.card, padding: 0, flex: "999 1 620px", minWidth: 0 }}>
+              <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 10, padding: 16, alignItems: "center" }}>
+                <div style={s.abas}>
+                  {FILTROS.map((f) => (
+                    <button key={f.id} type="button" style={filtro === f.id ? s.abaAtiva : s.aba} onClick={() => setFiltro(f.id)}>
+                      {f.rotulo} · {contagem[f.id] ?? 0}
+                    </button>
+                  ))}
+                </div>
+                <input style={{ ...s.input, maxWidth: 220 }} placeholder="Buscar item" aria-label="Buscar item"
+                       value={busca} onChange={(e) => setBusca(e.target.value)} />
+              </div>
+              <div style={s.tabelaWrap}>
+                <table style={s.tabela}>
+                  <thead>
+                    <tr>
+                      <th style={s.th}>Item</th>
+                      <th style={{ ...s.th, textAlign: "right" }}>Preço iFood</th>
+                      <th style={{ ...s.th, textAlign: "right" }}>CMV (R$)</th>
+                      <th style={{ ...s.th, textAlign: "right" }}>CMV %</th>
+                      {dados.percentuaisDefinidos && <th style={{ ...s.th, textAlign: "right" }} title="Lucro estimado com os percentuais da loja">Lucro</th>}
+                      <th style={{ ...s.th, textAlign: "right" }}>CMV atualizado</th>
+                      <th style={{ ...s.th, textAlign: "center" }}>Vendendo</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {itens.map((i) => (
+                      <tr key={i.id} onClick={() => setSelecionado(i.id)}
+                          style={{ cursor: "pointer", background: selecionado === i.id ? "rgba(80,154,209,0.12)" : undefined,
+                                   color: i.comercializado ? undefined : cores.cinza }}>
+                        <td style={s.td}>
+                          <span style={{ fontWeight: 600, textDecoration: i.comercializado ? "none" : "line-through" }}>{i.nome}</span>{" "}
+                          <span style={pilula(i.doIfood ? cores.laranja : cores.cinza)}>{i.doIfood ? "iFood" : "manual"}</span>
+                        </td>
+                        <td style={{ ...s.td, textAlign: "right", whiteSpace: "nowrap" }}>{i.precoIfood != null ? reais(i.precoIfood) : <span style={s.suave}>—</span>}</td>
+                        <td style={{ ...s.td, textAlign: "right" }}>
+                          {i.comercializado ? <CampoCmv item={i} ocupado={ocupado} onSalvar={salvarCmv} /> : (i.cmv != null ? reais(i.cmv) : "—")}
+                        </td>
+                        <td style={{ ...s.td, textAlign: "right", fontWeight: num(i.cmvPercentual) >= 40 ? 700 : 400,
+                                     color: num(i.cmvPercentual) >= 40 ? cores.vermelho : undefined }}>{pct(i.cmvPercentual)}</td>
+                        {dados.percentuaisDefinidos && (
+                          <td style={{ ...s.td, textAlign: "right", color: num(i.lucroPercentual) < 0 ? cores.vermelho : undefined }}>{pct(i.lucroPercentual)}</td>
+                        )}
+                        <td style={{ ...s.td, textAlign: "right", whiteSpace: "nowrap" }}>{i.cmv != null ? data(i.cmvAtualizadoEm) : "—"}</td>
+                        <td style={{ ...s.td, textAlign: "center" }}>
+                          <input type="checkbox" checked={i.comercializado} disabled={ocupado}
+                                 aria-label={`${i.nome} à venda`}
+                                 onClick={(e) => e.stopPropagation()}
+                                 onChange={(e) => marcarVendendo(i, e.target.checked)} />
+                        </td>
+                      </tr>
+                    ))}
+                    {itens.length === 0 && (
+                      <tr><td colSpan={7} style={{ ...s.td, ...s.vazio }}>Nenhum item neste filtro.</td></tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+              <div style={{ ...s.suave, padding: "12px 16px", fontSize: 13 }}>
+                O CMV salva ao sair do campo (ou Enter). Desmarcar “Vendendo” = não será mais comercializado: o item sai da lista, o histórico fica.
+              </div>
+            </div>
+            <aside style={{ ...s.card, flex: "1 1 280px", minWidth: 0 }}>
+              <Historico item={itemSel} mudancas={historico} />
+            </aside>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

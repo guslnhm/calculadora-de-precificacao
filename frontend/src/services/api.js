@@ -515,6 +515,16 @@ export const lojaIfoodApi = {
   definirHorarios: (m, dias) => requisicao("PUT", `/ifood/lojas/${encodeURIComponent(m)}/horarios`, dias),
 };
 
+// Controle de CMV
+export const cmvApi = {
+  lojas: () => requisicao("GET", "/cmv/lojas"),
+  loja: (lojaId) => requisicao("GET", `/cmv/lojas/${lojaId}`),
+  novoItem: (lojaId, item) => requisicao("POST", `/cmv/lojas/${lojaId}/itens`, item),
+  salvarCmv: (itemId, cmv) => requisicao("PUT", `/cmv/itens/${itemId}/cmv`, { cmv }),
+  comercializado: (itemId, valor) => requisicao("PUT", `/cmv/itens/${itemId}/comercializado`, { valor }),
+  historico: (itemId) => requisicao("GET", `/cmv/itens/${itemId}/historico`),
+};
+
 // Lojas da calculadora ligadas às unidades do iFood
 export const lojasIfoodApi = {
   painel: () => requisicao("GET", "/lojas-ifood"),
