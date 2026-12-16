@@ -28,11 +28,17 @@ public class CmvService {
     private final JdbcTemplate jdbc;
     private final LojaRepository lojas;
     private final CmvHistorico historico;
+    private final com.precificacao.precificacao.cardapio.CardapioRepository cardapios;
 
-    public CmvService(JdbcTemplate jdbc, LojaRepository lojas, CmvHistorico historico) {
+    public CmvService(JdbcTemplate jdbc, LojaRepository lojas, CmvHistorico historico,
+                      com.precificacao.precificacao.cardapio.CardapioRepository cardapios) {
         this.jdbc = jdbc;
         this.lojas = lojas;
         this.historico = historico;
+        this.cardapios = cardapios;
+    }
+
+    public record OutraUnidade(String nome, BigDecimal preco) {
     }
 
     public record LojaResumo(long id, String nome) {
@@ -41,13 +47,18 @@ public class CmvService {
     public record Unidade(String merchantId, String nome, boolean principal) {
     }
 
+    /**
+     * @param precoIfoodAgora preço atual no iFood (unidade principal), pela última leitura do cardápio
+     * @param alertaPreco     MUDOU (preço da calculadora diferente do iFood), NOVO (calculadora sem preço) ou null
+     * @param outrasUnidades  unidades da rede com preço diferente da principal
+     */
     public record ItemCmv(long id, String nome, BigDecimal cmv, BigDecimal precoIfood, BigDecimal cmvPercentual,
                           BigDecimal lucroPercentual, OffsetDateTime cmvAtualizadoEm, boolean comercializado,
-                          boolean doIfood) {
+                          boolean doIfood, BigDecimal precoIfoodAgora, String alertaPreco, List<OutraUnidade> outrasUnidades) {
     }
 
     public record LojaCmv(long id, String nome, List<Unidade> unidades, boolean percentuaisDefinidos,
-                          List<ItemCmv> itens, Map<String, Object> resumo) {
+                          List<ItemCmv> itens, Map<String, Object> resumo, OffsetDateTime cardapioLidoEm) {
     }
 
     /** Lojas que o usuário pode ver: todas (equipe) ou só as permitidas (mentorado). */
@@ -80,6 +91,32 @@ public class CmvService {
                 FROM loja_ifood li LEFT JOIN ifood_merchant m ON m.merchant_id = li.merchant_id
                 WHERE li.loja_id = ? AND li.ativo ORDER BY li.principal DESC, 2""",
                 (rs, i) -> new Unidade(rs.getString(1), rs.getString(2), rs.getBoolean(3)), lojaId);
+        // preço atual no iFood: unidade principal (e as outras, só para avisar diferença)
+        List<PrecosIfood.ItemCalc> calc = jdbc.query("SELECT id, nome_item FROM itens WHERE loja_id = ? AND ativo",
+                (rs, i) -> new PrecosIfood.ItemCalc(rs.getLong(1), rs.getString(2)), lojaId);
+        Map<String, Map<Long, PrecosIfood.Preco>> porUnidade = new LinkedHashMap<>();
+        OffsetDateTime lidoEm = null;
+        for (Unidade u : unidades) {
+            var c = cardapios.cardapio(u.merchantId()).orElse(null);
+            if (c == null) {
+                continue;
+            }
+            if (u.principal() || lidoEm == null) {
+                lidoEm = u.principal() ? c.lidoEm() : lidoEm == null ? c.lidoEm() : lidoEm;
+            }
+            Map<String, Long> vinc = new java.util.HashMap<>();
+            jdbc.query("""
+                    SELECT ifood_id, item_id FROM item_ifood_vinculo
+                    WHERE merchant_id = ? AND tipo = 'ITEM' AND item_id IS NOT NULL AND NOT ignorado""",
+                    rs -> {
+                        vinc.put(rs.getString(1), rs.getLong(2));
+                    }, u.merchantId());
+            porUnidade.put(u.merchantId(), PrecosIfood.precos(calc, c, vinc));
+        }
+        String principal = unidades.isEmpty() ? null : unidades.get(0).merchantId();
+        Map<String, String> nomeUnidade = new java.util.HashMap<>();
+        unidades.forEach(u -> nomeUnidade.put(u.merchantId(), u.nome()));
+
         List<ItemCmv> itens = jdbc.query("""
                 SELECT i.id, i.nome_item, i.cmv, i.preco_venda_atual_ifood, i.frete, i.comercializado,
                        (SELECT max(h.criado_em) FROM item_cmv_historico h WHERE h.item_id = i.id) cmv_em,
@@ -91,9 +128,24 @@ public class CmvService {
                     : cmv.multiply(CEM).divide(preco, 1, RoundingMode.HALF_UP);
             BigDecimal lucro = cmv == null || !comPercentuais ? null
                     : CalculadoraPrecoIfood.margemPercentual(preco, cmv, rs.getBigDecimal(5), p);
-            return new ItemCmv(rs.getLong(1), rs.getString(2), cmv, preco, pct,
+            long id = rs.getLong(1);
+            PrecosIfood.Preco agora = principal == null ? null : porUnidade.getOrDefault(principal, Map.of()).get(id);
+            BigDecimal precoAgora = agora == null ? null : agora.preco();
+            String alerta = precoAgora == null ? null : preco == null ? "NOVO"
+                    : preco.compareTo(precoAgora) != 0 ? "MUDOU" : null;
+            List<OutraUnidade> outras = new ArrayList<>();
+            if (precoAgora != null) {
+                porUnidade.forEach((m, mp) -> {
+                    PrecosIfood.Preco p2 = mp.get(id);
+                    if (!m.equals(principal) && p2 != null && p2.preco().compareTo(precoAgora) != 0) {
+                        outras.add(new OutraUnidade(nomeUnidade.get(m), p2.preco()));
+                    }
+                });
+            }
+            return new ItemCmv(id, rs.getString(2), cmv, preco, pct,
                     lucro == null ? null : lucro.setScale(1, RoundingMode.HALF_UP),
-                    rs.getObject(7, OffsetDateTime.class), rs.getBoolean(6), rs.getBoolean(8));
+                    rs.getObject(7, OffsetDateTime.class), rs.getBoolean(6), rs.getBoolean(8) || agora != null,
+                    precoAgora, alerta, outras);
         }, lojaId);
 
         List<ItemCmv> vendendo = itens.stream().filter(ItemCmv::comercializado).toList();
@@ -114,7 +166,26 @@ public class CmvService {
         resumo.put("semCmv", semCmv);
         resumo.put("cmvMedio", somaPreco.signum() == 0 ? null : somaCmv.multiply(CEM).divide(somaPreco, 1, RoundingMode.HALF_UP));
         resumo.put("cmvAntigo", antigos);
-        return new LojaCmv(loja.getId(), loja.getNome(), unidades, comPercentuais, itens, resumo);
+        resumo.put("precoMudou", vendendo.stream().filter(x -> "MUDOU".equals(x.alertaPreco())).count());
+        resumo.put("precoNovo", vendendo.stream().filter(x -> "NOVO".equals(x.alertaPreco())).count());
+        return new LojaCmv(loja.getId(), loja.getNome(), unidades, comPercentuais, itens, resumo, lidoEm);
+    }
+
+    /**
+     * Traz para a calculadora o preço atual do iFood (unidade principal) dos itens pedidos, ou de todos os itens à
+     * venda com alerta de preço quando {@code itemIds} é null. Devolve quantos preços mudaram.
+     */
+    @Transactional
+    public int atualizarPrecos(long lojaId, Collection<Long> itemIds) {
+        int n = 0;
+        for (ItemCmv i : loja(lojaId).itens()) {
+            if (i.alertaPreco() == null || !i.comercializado() || (itemIds != null && !itemIds.contains(i.id()))) {
+                continue;
+            }
+            n += jdbc.update("UPDATE itens SET preco_venda_atual_ifood = ?, atualizado_em = now() WHERE id = ?",
+                    i.precoIfoodAgora(), i.id());
+        }
+        return n;
     }
 
     public long lojaDoItem(long itemId) {

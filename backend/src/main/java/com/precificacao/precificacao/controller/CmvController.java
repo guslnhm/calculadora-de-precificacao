@@ -72,6 +72,19 @@ public class CmvController {
         return Map.of("ok", true);
     }
 
+    public record PrecosRequest(List<Long> itemIds) {
+    }
+
+    /** Atualiza com o preço atual do iFood os itens pedidos (itemIds vazio/nulo = todos com alerta). */
+    @PostMapping("/lojas/{lojaId}/atualizar-precos")
+    public Map<String, Object> atualizarPrecos(@PathVariable long lojaId, @RequestBody(required = false) PrecosRequest req,
+                                               HttpServletRequest http) {
+        exigirLoja(http, lojaId);
+        List<Long> ids = req == null || req.itemIds() == null || req.itemIds().isEmpty() ? null : req.itemIds();
+        int n = service.atualizarPrecos(lojaId, ids);
+        return Map.of("atualizados", n, "loja", service.loja(lojaId));
+    }
+
     @GetMapping("/itens/{itemId}/historico")
     public List<CmvHistorico.Mudanca> historico(@PathVariable long itemId, HttpServletRequest http) {
         exigirLoja(http, service.lojaDoItem(itemId));

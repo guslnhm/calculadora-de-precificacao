@@ -523,6 +523,7 @@ export const cmvApi = {
   salvarCmv: (itemId, cmv) => requisicao("PUT", `/cmv/itens/${itemId}/cmv`, { cmv }),
   comercializado: (itemId, valor) => requisicao("PUT", `/cmv/itens/${itemId}/comercializado`, { valor }),
   historico: (itemId) => requisicao("GET", `/cmv/itens/${itemId}/historico`),
+  atualizarPrecos: (lojaId, itemIds) => requisicao("POST", `/cmv/lojas/${lojaId}/atualizar-precos`, { itemIds: itemIds || [] }),
 };
 
 // Lojas da calculadora ligadas às unidades do iFood
