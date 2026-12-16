@@ -112,6 +112,38 @@ public final class Mensagens {
         return String.join("\n", l);
     }
 
+    private static final java.util.regex.Pattern KM = java.util.regex.Pattern.compile("(\\d+(?:[.,]\\d+)?)\\s*km");
+
+    /**
+     * Área de entrega reduzida / normalizada. Ex.:
+     * <pre>
+     * ⚠️ *Qbab Perdizes*
+     * 📉 *ÁREA DE ENTREGA REDUZIDA* desde 11:44
+     * O iFood reduziu o raio de entrega para *1 km* por alta demanda. Entregas próprias não são afetadas.
+     * </pre>
+     */
+    public static String raio(MonitorService.AvisoRaio a, ZoneId zona) {
+        String nome = "*" + a.nome() + "*";
+        if (!a.reduzida()) {
+            return "✅ " + nome + "\n🟢 *ÁREA DE ENTREGA NORMAL* de novo · ficou "
+                    + duracao(Duration.between(a.inicio(), a.agora())) + " reduzida";
+        }
+        String t = a.texto() == null ? "" : a.texto();
+        String lower = t.toLowerCase(java.util.Locale.ROOT);
+        java.util.regex.Matcher km = KM.matcher(t);
+        String detalhe;
+        if (km.find()) {
+            detalhe = "O iFood reduziu o raio de entrega para *" + km.group(1) + " km*"
+                    + (lower.contains("demanda") ? " por alta demanda." : ".")
+                    + (lower.contains("própria") ? " Entregas próprias não são afetadas." : "");
+        } else {
+            int i = t.indexOf(" — ");
+            detalhe = (i >= 0 ? t.substring(i + 3) : t).trim();
+        }
+        return "⚠️ " + nome + "\n📉 *ÁREA DE ENTREGA REDUZIDA* desde " + hora(a.inicio(), zona)
+                + (detalhe.isEmpty() ? "" : "\n" + detalhe);
+    }
+
     /** "⏸️ *PAUSADA*", "🔴 *FECHADA*"... */
     private static String situacao(String estado) {
         return switch (estado == null ? "" : estado) {

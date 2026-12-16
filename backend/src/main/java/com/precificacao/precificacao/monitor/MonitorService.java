@@ -67,6 +67,12 @@ public class MonitorService {
     private final Map<Chave, Integer> ciclosRuins = new HashMap<>();
     private final Map<Chave, OffsetDateTime> ruimDesde = new HashMap<>();
     private final Map<String, Integer> falhas = new HashMap<>();
+    /** Área de entrega reduzida já confirmada (início); enviado = saiu mensagem de "reduzida". */
+    private record Raio(OffsetDateTime inicio, boolean enviado) {
+    }
+    private final Map<Chave, Raio> raios = new HashMap<>();
+    private final Map<Chave, Integer> raioCiclos = new HashMap<>();
+    private final Map<Chave, OffsetDateTime> raioDesde = new HashMap<>();
     private final Set<String> falhaAvisada = new HashSet<>();
     private boolean falhaGeralAvisada = false;
     private OffsetDateTime lojasAtualizadasEm = null;
@@ -97,6 +103,11 @@ public class MonitorService {
         }
         nomes = repo.nomesDasLojas();
         atual.putAll(repo.statusAtual());
+        atual.forEach((k, v) -> {
+            if (v.assinatura() != null && v.assinatura().contains("radius")) {
+                raios.put(k, new Raio(v.desde(), true));
+            }
+        });
         for (Incidente i : repo.incidentesAbertos()) {
             abertos.put(i.chave(), i);
         }
@@ -144,6 +155,7 @@ public class MonitorService {
         OffsetDateTime agora = agora();
         resultados = semLojasRemovidas(resultados, agora);
         List<Evento> eventos = new ArrayList<>();
+        List<AvisoRaio> avisosRaio = new ArrayList<>();
 
         long qtdFalhas = resultados.values().stream().filter(r -> r instanceof Exception).count();
         if (!resultados.isEmpty() && qtdFalhas == resultados.size()) {
@@ -177,6 +189,10 @@ public class MonitorService {
                 if (ev != null) {
                     eventos.add(ev);
                 }
+                AvisoRaio ar = raio(merchantId, st, agora);
+                if (ar != null) {
+                    avisosRaio.add(ar);
+                }
             }
             // operação/canal que deixou de vir na resposta: encerra o incidente sem alarde
             for (Chave k : new ArrayList<>(abertos.keySet())) {
@@ -188,6 +204,7 @@ public class MonitorService {
         }
 
         despachar(eventos);
+        despacharRaio(avisosRaio);
         return eventos;
     }
 
@@ -273,6 +290,69 @@ public class MonitorService {
             return new Evento(TipoEvento.NORMALIZADO, merchantId, nome, st, inc, agora, List.of(), st.estado());
         }
         return null;
+    }
+
+    /** Aviso de área de entrega reduzida (reduzida = true) ou de volta ao normal (false). */
+    record AvisoRaio(String merchantId, String nome, boolean reduzida, OffsetDateTime inicio, OffsetDateTime agora,
+                     String texto) {
+    }
+
+    /**
+     * Área de entrega reduzida pelo iFood (validação radius-restriction, loja aberta com restrição).
+     * Separado dos incidentes: avisa quando reduz e quando volta ao normal, sem atrapalhar os alertas de pausa/fechada.
+     */
+    private AvisoRaio raio(String merchantId, StatusOperacao st, OffsetDateTime agora) {
+        Chave k = new Chave(merchantId, st.operacao(), st.canal());
+        boolean aberta = "OK".equals(st.estado()) || "WARNING".equals(st.estado());
+        String nome = nomes.getOrDefault(merchantId, merchantId);
+        StatusOperacao.Motivo m = st.motivos().stream().filter(x -> x.tipo() == TipoMotivo.RAIO_REDUZIDO)
+                .findFirst().orElse(null);
+        if (m != null) {
+            if (raios.containsKey(k)) {
+                return null;
+            }
+            if (!deveriaEstarAberta(merchantId, agora)) {
+                raioCiclos.remove(k);
+                raioDesde.remove(k);
+                return null;
+            }
+            int n = raioCiclos.merge(k, 1, Integer::sum);
+            raioDesde.putIfAbsent(k, agora);
+            if (n < cfg.ciclosConfirmacao()) {
+                return null;
+            }
+            OffsetDateTime inicio = raioDesde.remove(k);
+            raioCiclos.remove(k);
+            // loja pausada/fechada com o raio reduzido: o alerta que importa é o de pausa/fechada
+            raios.put(k, new Raio(inicio, aberta));
+            return aberta ? new AvisoRaio(merchantId, nome, true, inicio, agora, m.texto()) : null;
+        }
+        raioCiclos.remove(k);
+        raioDesde.remove(k);
+        Raio r = raios.remove(k);
+        if (r != null && r.enviado() && aberta) {
+            return new AvisoRaio(merchantId, nome, false, r.inicio(), agora, null);
+        }
+        return null;
+    }
+
+    private void despacharRaio(List<AvisoRaio> avisos) {
+        if (avisos.isEmpty()) {
+            return;
+        }
+        List<Grupo> todos = grupos.listar(true);
+        Map<Long, List<String>> porGrupo = new LinkedHashMap<>();
+        Map<Long, Grupo> gruposPorId = new HashMap<>();
+        for (AvisoRaio a : avisos) {
+            for (Grupo g : GrupoWhatsappRepository.gruposDaLoja(todos, a.merchantId())) {
+                if (!a.reduzida() && !(cfg.avisarRecuperacao() && g.avisarRetorno())) {
+                    continue;
+                }
+                porGrupo.computeIfAbsent(g.id(), x -> new ArrayList<>()).add(Mensagens.raio(a, zona));
+                gruposPorId.put(g.id(), g);
+            }
+        }
+        porGrupo.forEach((id, blocos) -> enviar("raio", gruposPorId.get(id), String.join(Mensagens.SEPARADOR, blocos), List.of()));
     }
 
     /** A loja deveria estar aberta agora, pelo horário de funcionamento do iFood? Sem horário: sim. */

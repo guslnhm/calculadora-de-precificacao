@@ -319,6 +319,41 @@ class MonitorServiceTest {
                 .extracting(MonitorModelos.Grupo::nome).containsExactly("Admin");
     }
 
+    @Test
+    void areaDeEntregaReduzida() {
+        MonitorService mon = monitor();
+        mon.ciclo();
+        wpp.enviadas.clear();
+
+        ifood.status.put(B, raioReduzido());
+        relogio.passar(30);
+        mon.ciclo();
+        assertThat(wpp.para("zs-group")).isEmpty();   // confirmação: 2 ciclos
+        relogio.passar(30);
+        mon.ciclo();
+        assertThat(wpp.para("zs-group")).containsExactly("⚠️ *Burger Moema*\n📉 *ÁREA DE ENTREGA REDUZIDA* desde 17:00\n"
+                + "O iFood reduziu o raio de entrega para *1 km* por alta demanda. Entregas próprias não são afetadas.");
+
+        // continua reduzida: sem mensagem nova; pausa no meio ainda alerta normalmente
+        relogio.passar(30);
+        mon.ciclo();
+        assertThat(wpp.para("zs-group")).hasSize(1);
+
+        ifood.status.put(B, ok());
+        relogio.passar(30);
+        mon.ciclo();
+        assertThat(ultima("zs-group")).isEqualTo("✅ *Burger Moema*\n🟢 *ÁREA DE ENTREGA NORMAL* de novo · ficou 1 min reduzida");
+        assertThat(wpp.para("admin-group")).isEmpty();
+    }
+
+    List<StatusOperacao> raioReduzido() {
+        return parse("[{\"operation\":\"delivery\",\"salesChannel\":\"ifood-app\",\"state\":\"WARNING\",\"available\":true,"
+                + "\"message\":{\"title\":\"Loja aberta\",\"subtitle\":\"Com área de entrega reduzida\"},"
+                + "\"validations\":[{\"code\":\"radius-restriction.enabled\",\"state\":\"WARNING\","
+                + "\"message\":{\"title\":\"Área reduzida temporariamente\",\"description\":\"Para garantir a qualidade da sua "
+                + "operação, o raio de entrega foi ajustado para 1 km devido à alta demanda. As entregas próprias não serão afetadas.\"}}]}]");
+    }
+
     // ------------------------------------------------------------- apoio
 
     String ultima(String chat) {
