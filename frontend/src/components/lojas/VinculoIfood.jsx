@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { lojasIfoodApi } from "../../services/api";
 import { cores, pilula, s } from "../monitor/ui";
 
@@ -107,6 +108,7 @@ function LinhaSemCadastro({ m, lojas, ocupado, onVincularExistente, onCriar }) {
 }
 
 export default function VinculoIfood({ onLojasMudaram }) {
+  const navigate = useNavigate();
   const [dados, setDados] = useState(null);
   const [erro, setErro] = useState("");
   const [aviso, setAviso] = useState("");
@@ -254,6 +256,10 @@ export default function VinculoIfood({ onLojasMudaram }) {
                     const x = await executar(() => lojasIfoodApi.criar(mm.merchantId),
                       `Loja criada a partir de “${mm.nome}”, já ligada ao iFood.`);
                     if (x && onLojasMudaram) onLojasMudaram();
+                    if (x?.lojaId) {
+                      try { localStorage.setItem("cmv.loja", String(x.lojaId)); } catch { /* sem armazenamento */ }
+                      navigate("/cmv"); // loja nova: lá aparece a importação do cardápio
+                    }
                   }} />
               ))}
               {dados.semCadastro.length === 0 && (
