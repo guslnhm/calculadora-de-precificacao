@@ -8,6 +8,7 @@ import {
   atualizarPlataformasLoja,
   desativarLoja,
 } from "../services/api";
+import VinculoIfood from "../components/lojas/VinculoIfood";
 
 export default function LojasPage() {
   const [lojas, setLojas] = useState([]);
@@ -277,6 +278,10 @@ export default function LojasPage() {
           Cadastre as unidades e defina em quais
           plataformas cada loja opera.
         </p>
+      </div>
+
+      <div style={{ marginBottom: 20 }}>
+        <VinculoIfood onLojasMudaram={carregarLojas} />
       </div>
 
       <div style={styles.layout}>
