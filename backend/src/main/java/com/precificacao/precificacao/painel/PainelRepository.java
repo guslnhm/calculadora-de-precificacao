@@ -307,28 +307,65 @@ public class PainelRepository {
                              String metodo) {
     }
 
-    /** Períodos (início) com alteração de cardápio marcada na base, para a loja do painel. */
+    /**
+     * Semanas (segunda-feira) com alteração de cardápio, por loja do painel:
+     * - histórico da base antiga (só leitura): semanas marcadas e, para mês marcado sem nenhuma semana marcada nele,
+     *   a primeira semana que começa no mês;
+     * - marcações feitas no site (painel_alteracao_cardapio), que também podem desmarcar uma do histórico.
+     */
+    static final String MARCAS_ALTERACAO = """
+            WITH hist AS (
+                SELECT COALESCE(v.merchant_id, 'bi:' || b.id_operacao) chave, b.data_inicio semana
+                FROM painel_bi_periodo b LEFT JOIN painel_operacao_vinculo v ON v.id_operacao = b.id_operacao
+                WHERE b.alteracao_cardapio AND b.periodo_tipo = 'SEMANAL'
+                UNION
+                SELECT COALESCE(v.merchant_id, 'bi:' || b.id_operacao) chave,
+                       b.data_inicio + ((8 - extract(isodow FROM b.data_inicio)::int) % 7) semana
+                FROM painel_bi_periodo b LEFT JOIN painel_operacao_vinculo v ON v.id_operacao = b.id_operacao
+                WHERE b.alteracao_cardapio AND b.periodo_tipo = 'MENSAL'
+                  AND NOT EXISTS (SELECT 1 FROM painel_bi_periodo w
+                                  WHERE w.id_operacao = b.id_operacao AND w.periodo_tipo = 'SEMANAL' AND w.alteracao_cardapio
+                                    AND w.data_inicio BETWEEN b.data_inicio - 6
+                                        AND COALESCE(b.data_fim, (b.data_inicio + interval '1 month' - interval '1 day')::date))),
+            marcas AS (
+                SELECT h.chave, h.semana FROM hist h
+                WHERE NOT EXISTS (SELECT 1 FROM painel_alteracao_cardapio m
+                                  WHERE m.chave = h.chave AND m.semana = h.semana AND NOT m.marcado)
+                UNION
+                SELECT chave, semana FROM painel_alteracao_cardapio WHERE marcado)
+            """;
+
+    /** Períodos (início) com alteração de cardápio, para a loja do painel (tipo SEMANAL ou MENSAL). */
     public java.util.Set<LocalDate> alteracoesCardapio(String chave, String tipo, LocalDate de, LocalDate ate) {
-        return new java.util.HashSet<>(jdbc.queryForList("""
-                SELECT DISTINCT b.data_inicio FROM painel_bi_periodo b
-                LEFT JOIN painel_operacao_vinculo v ON v.id_operacao = b.id_operacao
-                WHERE b.alteracao_cardapio AND b.periodo_tipo = ? AND b.data_inicio BETWEEN ? AND ?
-                  AND COALESCE(v.merchant_id, 'bi:' || b.id_operacao) = ?""", LocalDate.class,
-                tipo, java.sql.Date.valueOf(de), java.sql.Date.valueOf(ate), chave));
+        String periodo = "MENSAL".equalsIgnoreCase(tipo) ? "date_trunc('month', semana)::date" : "semana";
+        return new java.util.HashSet<>(jdbc.queryForList(MARCAS_ALTERACAO + """
+                SELECT DISTINCT %s FROM marcas WHERE chave = ? AND %s BETWEEN ? AND ?""".formatted(periodo, periodo),
+                LocalDate.class, chave, java.sql.Date.valueOf(de), java.sql.Date.valueOf(ate)));
     }
 
-    /** Última alteração de cardápio marcada (início da semana) de cada loja até a data. */
+    /** Última alteração de cardápio (início da semana) de cada loja até a data. */
     public Map<String, LocalDate> ultimasAlteracoesCardapio(LocalDate ate) {
         Map<String, LocalDate> out = new HashMap<>();
-        jdbc.query("""
-                SELECT COALESCE(v.merchant_id, 'bi:' || b.id_operacao) chave, max(b.data_inicio)
-                FROM painel_bi_periodo b
-                LEFT JOIN painel_operacao_vinculo v ON v.id_operacao = b.id_operacao
-                WHERE b.alteracao_cardapio AND b.periodo_tipo = 'SEMANAL' AND b.data_inicio <= ?
-                GROUP BY 1""", rs -> {
+        jdbc.query(MARCAS_ALTERACAO + "SELECT chave, max(semana) FROM marcas WHERE semana <= ? GROUP BY 1", rs -> {
             out.put(rs.getString(1), rs.getDate(2).toLocalDate());
         }, java.sql.Date.valueOf(ate));
         return out;
+    }
+
+    /** Semanas com alteração de cardápio da loja no intervalo. */
+    public List<LocalDate> semanasComAlteracao(String chave, LocalDate de, LocalDate ate) {
+        return jdbc.queryForList(MARCAS_ALTERACAO + "SELECT semana FROM marcas WHERE chave = ? AND semana BETWEEN ? AND ? ORDER BY 1",
+                LocalDate.class, chave, java.sql.Date.valueOf(de), java.sql.Date.valueOf(ate));
+    }
+
+    /** Botão do boletim: marca ou desmarca a alteração de cardápio da loja na semana. */
+    public void marcarAlteracaoCardapio(String chave, LocalDate semana, boolean marcado, String usuario) {
+        jdbc.update("""
+                INSERT INTO painel_alteracao_cardapio (chave, semana, marcado, atualizado_por, atualizado_em)
+                VALUES (?, ?, ?, ?, now())
+                ON CONFLICT (chave, semana) DO UPDATE SET marcado = EXCLUDED.marcado,
+                    atualizado_por = EXCLUDED.atualizado_por, atualizado_em = EXCLUDED.atualizado_em""",
+                chave, java.sql.Date.valueOf(semana), marcado, usuario);
     }
 
     public List<OperacaoBi> operacoesBi() {
