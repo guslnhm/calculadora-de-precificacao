@@ -434,6 +434,41 @@ public class BaseHistoricaService {
     }
 
     /**
+     * Marca ou desmarca a alteração de cardápio da operação no período, sem mexer nos outros campos da métrica.
+     * A gold é refeita mantendo os manuais que já estavam nela quando a métrica não tem o campo.
+     */
+    public void marcarAlteracaoCardapio(int idOperacao, String periodoTipo, LocalDate inicio, boolean valor) {
+        String t = tipo(periodoTipo);
+        LocalDate[] p = periodo(t, inicio);
+        try (Connection c = conectar(jdbcBase())) {
+            c.setAutoCommit(false);
+            try {
+                try (PreparedStatement ps = c.prepareStatement("""
+                        INSERT INTO silver.fato_metricas_periodo (id_operacao, id_plataforma, periodo_tipo, data_inicio,
+                            data_fim, alteracao_cardapio, data_carga)
+                        VALUES (?, 1, ?, ?, ?, ?, now())
+                        ON CONFLICT (id_operacao, id_plataforma, periodo_tipo, data_inicio) DO UPDATE SET
+                            alteracao_cardapio = EXCLUDED.alteracao_cardapio, data_carga = EXCLUDED.data_carga""")) {
+                    ps.setInt(1, idOperacao);
+                    ps.setString(2, t);
+                    ps.setDate(3, java.sql.Date.valueOf(p[0]));
+                    ps.setDate(4, java.sql.Date.valueOf(p[1]));
+                    ps.setBoolean(5, valor);
+                    ps.executeUpdate();
+                }
+                recalcularGold(c, List.of(new Periodo(idOperacao, t, p[0], p[1])), false);
+                c.commit();
+            } catch (SQLException | RuntimeException ex) {
+                c.rollback();
+                throw ex;
+            }
+        } catch (SQLException ex) {
+            throw new IllegalStateException("Não consegui gravar na base: " + ex.getMessage());
+        }
+        reimportarDepois();
+    }
+
+    /**
      * Grava só conversão e os valores do Portal (bruto, líquido, recebido via loja, repassado) da operação,
      * mantendo os outros campos da métrica (novos clientes, tempos, alteração de cardápio). Usado pelo boletim.
      * Sem bruto nem líquido, só a conversão muda.

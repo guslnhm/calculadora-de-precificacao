@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { painelApi } from "../../services/api";
+import { baseApi, painelApi } from "../../services/api";
 import { dataHora } from "../monitor/ui";
 import { Cartao, Selo } from "./Carteira";
 import { COR_MARCA, botao, caixa, campo, cor, corPlataforma, dataCurta, inteiro, minutos, nomePlataforma, percentual, reais, reaisCurto,
@@ -287,6 +287,38 @@ function Lancamento({ dados, onSalvo }) {
   );
 }
 
+/** Marca rápida: houve alteração de cardápio (preço, item novo/removido, nome, descrição ou foto) no período. */
+function AlteracaoCardapio({ dados, onSalvo }) {
+  const atual = !!(dados.serie || []).find((s) => s.periodo?.inicio === dados.periodo.inicio)?.alteracaoCardapio;
+  const [marcado, setMarcado] = useState(atual);
+  const [msg, setMsg] = useState("");
+
+  async function trocar() {
+    const novo = !marcado;
+    setMarcado(novo);
+    setMsg("salvando…");
+    try {
+      await baseApi.alteracaoCardapio({ chave: dados.chave, periodoTipo: dados.periodo.tipo, inicio: dados.periodo.inicio, valor: novo });
+      setMsg("salvo");
+      setTimeout(() => onSalvo?.(), 2500);
+    } catch (e) {
+      setMarcado(!novo);
+      setMsg(e.message);
+    }
+  }
+
+  return (
+    <label title="Preço, item novo ou removido, nome, descrição ou foto. Os recordes passam a contar a partir desta semana."
+           style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13, cursor: "pointer",
+                    padding: "3px 10px", borderRadius: 999, border: `1px solid ${marcado ? cor.destaque : cor.borda}`,
+                    background: marcado ? cor.campo : "transparent", marginLeft: "auto" }}>
+      <input type="checkbox" checked={marcado} onChange={trocar} style={{ margin: 0 }} />
+      🔧 Alteração de cardápio {dados.periodo.tipo === "MENSAL" ? "neste mês" : "nesta semana"}
+      {msg && <span style={{ fontSize: 11, color: cor.textoSuave }}>{msg}</span>}
+    </label>
+  );
+}
+
 /** Conversão, novos clientes e tempo de entrega da 99 no período (Portal 99Food). */
 function Lancamento99({ dados, onSalvo }) {
   const m = dados.porPlataforma?.["99FOOD"] || {};
@@ -421,6 +453,9 @@ export default function BoletimLoja({ dados, onAtualizar, somenteLeitura = false
         {filtro !== "TODAS" && <span style={{ fontSize: 12, color: cor.textoSuave }}>mostrando só {nomePlataforma(filtro)}</span>}
         <Selo fonte={a.fonte} />
         <span style={{ color: cor.textoSuave, fontSize: 13 }}>Período: {rotuloPeriodo(dados.periodo)}</span>
+        {!somenteLeitura && !grupo && !so99 && dados.periodo?.inicio && (
+          <AlteracaoCardapio key={`${dados.chave}-${dados.periodo.tipo}-${dados.periodo.inicio}`} dados={dados} onSalvo={onAtualizar} />
+        )}
       </div>
       {grupo && verLojas && (
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: -6 }}>
