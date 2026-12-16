@@ -308,6 +308,29 @@ public class PainelRepository {
     }
 
     /**
+     * % de conclusão ("pronto") por loja iFood no intervalo: [pedidos concluídos com o dado, marcados como pronto].
+     * Concluído = venda não cancelada; vendas ainda sem o dado (pronto NULL) ficam de fora.
+     */
+    public Map<String, int[]> prontos(java.util.Collection<String> merchants, LocalDate de, LocalDate ate) {
+        Map<String, int[]> out = new HashMap<>();
+        List<Object> args = new java.util.ArrayList<>(List.of(java.sql.Date.valueOf(de), java.sql.Date.valueOf(ate)));
+        String filtro = "";
+        if (merchants != null) {
+            if (merchants.isEmpty()) {
+                return out;
+            }
+            filtro = " AND merchant_id IN (" + String.join(",", java.util.Collections.nCopies(merchants.size(), "?")) + ")";
+            args.addAll(merchants);
+        }
+        jdbc.query("SELECT merchant_id, count(*), count(*) FILTER (WHERE pronto) FROM ifood_fin_venda"
+                + " WHERE dia BETWEEN ? AND ? AND status <> 'CANCELLED' AND pronto IS NOT NULL" + filtro
+                + " GROUP BY merchant_id", rs -> {
+            out.put(rs.getString(1), new int[]{rs.getInt(2), rs.getInt(3)});
+        }, args.toArray());
+        return out;
+    }
+
+    /**
      * Semanas (segunda-feira) com alteração de cardápio, por loja do painel:
      * - histórico da base antiga (só leitura): semanas marcadas e, para mês marcado sem nenhuma semana marcada nele,
      *   a primeira semana que começa no mês;

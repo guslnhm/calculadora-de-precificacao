@@ -36,6 +36,7 @@ const COLUNAS = [
   { id: "ticket", rotulo: "Ticket", valor: (l) => l.atual?.ticket, num: true },
   { id: "cancel", rotulo: "Cancel.", valor: (l) => l.atual?.taxaCancelamento, num: true },
   { id: "conversao", rotulo: "Conversão", valor: (l) => l.atual?.conversao, num: true },
+  { id: "pronto", rotulo: "% conclusão", valor: (l) => l.pronto?.taxa, num: true },
   { id: "repasse", rotulo: "Repasse", valor: (l) => l.atual?.repasse, num: true },
   { id: "fechada", rotulo: "Fechada", valor: (l) => l.atual?.minutosFechada, num: true },
   { id: "perda", rotulo: "Perda est.", valor: (l) => l.atual?.perdaEstimada, num: true },
@@ -168,6 +169,7 @@ export default function Carteira({ dados, onAbrirLoja, mobile = false, clientes,
                     <td style={td}>{reais(a.ticket)}</td>
                     <td style={td}>{percentual(a.taxaCancelamento)}</td>
                     <td style={td}>{percentual(a.conversao)}</td>
+                    <td style={td} title={l.pronto ? `${l.pronto.prontos} de ${l.pronto.concluidos} pedidos concluídos marcados como pronto` : "iFood: pedidos marcados como pronto ÷ concluídos"}>{percentual(l.pronto?.taxa)}</td>
                     <td style={td}>{reais(a.repasse, true)}</td>
                     <td style={td}>{a.minutosFechada ? minutos(a.minutosFechada) : "—"}</td>
                     <td style={{ ...td, color: Number(a.perdaEstimada) > 0 ? cor.ruim : cor.textoSuave }}>{Number(a.perdaEstimada) > 0 ? reais(a.perdaEstimada, true) : "—"}</td>

@@ -41,6 +41,7 @@ public class PainelService {
 
     public static final String SEMANAL = "SEMANAL";
     public static final String MENSAL = "MENSAL";
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(PainelService.class);
     public static final String TODAS = "TODAS";
     public static final String IFOOD = "IFOOD";
     public static final String FOOD99 = "99FOOD";
@@ -153,7 +154,43 @@ public class PainelService {
     }
 
     public record Linha(String chave, String nome, String plataforma, Metricas atual, Metricas anterior,
-                        Map<String, BigDecimal> variacao, List<String> plataformas) {
+                        Map<String, BigDecimal> variacao, List<String> plataformas, Pronto pronto,
+                        Pronto prontoAnterior) {
+    }
+
+    /**
+     * % de conclusão do iFood: pedidos concluídos que a loja marcou como pronto (evento READY_TO_DELIVER da API
+     * Sales) ÷ pedidos concluídos. Só iFood; null sem pedidos com o dado.
+     */
+    public record Pronto(int concluidos, int prontos, BigDecimal taxa) {
+        static Pronto de(int[] v) {
+            return v == null || v[0] == 0 ? null
+                    : new Pronto(v[0], v[1], BigDecimal.valueOf(v[1]).divide(BigDecimal.valueOf(v[0]), 4, RoundingMode.HALF_UP));
+        }
+
+        static Pronto somar(List<Pronto> ps) {
+            int c = 0, p = 0;
+            for (Pronto x : ps) {
+                if (x != null) {
+                    c += x.concluidos();
+                    p += x.prontos();
+                }
+            }
+            return de(new int[]{c, p});
+        }
+    }
+
+    /** Pronto por loja no período (vazio quando o filtro é só 99). */
+    private Map<String, int[]> prontos(java.util.Collection<String> merchants, Periodo p, String filtro) {
+        if (FOOD99.equals(filtro)) {
+            return Map.of();
+        }
+        try {
+            return repo.prontos(merchants, p.inicio(), p.fim());
+        } catch (RuntimeException e) {
+            log.warn("% de conclusão indisponível: {}", e.getMessage());
+            return Map.of();
+        }
     }
 
     public record Carteira(Periodo periodo, Periodo anterior, Map<String, Object> totais, List<Linha> linhas,
@@ -161,7 +198,7 @@ public class PainelService {
     }
 
     public record PontoSerie(Periodo periodo, Metricas metricas, boolean alteracaoCardapio,
-                             BigDecimal faturamentoIfood, BigDecimal faturamento99) {
+                             BigDecimal faturamentoIfood, BigDecimal faturamento99, Pronto pronto) {
     }
 
     /** Um dia do período: pedidos/faturamento conforme o filtro, mais a divisão por plataforma. */
@@ -258,11 +295,13 @@ public class PainelService {
             chaves.removeAll(repo.lojasInativas());
         }
         List<Linha> linhas = new ArrayList<>();
+        Map<String, int[]> prA = prontos(null, p, f), prB = prontos(null, ant, f);
         for (String c : chaves) {
             Metricas a = calc.get(p).get(c);
             Metricas b = calc.get(ant).get(c);
             String[] n = nomes.getOrDefault(c, new String[]{c, "IFOOD"});
-            linhas.add(new Linha(c, n[0], n[1], a, b, variacao(a, b), plataformas(porPlat, c)));
+            linhas.add(new Linha(c, n[0], n[1], a, b, variacao(a, b), plataformas(porPlat, c),
+                    Pronto.de(prA.get(c)), Pronto.de(prB.get(c))));
         }
         linhas.sort(Comparator.comparing((Linha l) -> l.atual() == null || l.atual().faturamento() == null
                 ? BigDecimal.ZERO : l.atual().faturamento()).reversed());
@@ -346,7 +385,8 @@ public class PainelService {
             Metricas[] mp = porPlat.get(q).get(chave);
             serie.add(new PontoSerie(q, calc.get(q).get(chave), alteracoes.contains(q.inicio()),
                     mp == null || mp[0] == null ? null : mp[0].faturamento(),
-                    mp == null || mp[1] == null ? null : mp[1].faturamento()));
+                    mp == null || mp[1] == null ? null : mp[1].faturamento(),
+                    chave.startsWith("bi:") ? null : Pronto.de(prontos(List.of(chave), q, f).get(chave))));
         }
         Metricas[] atuais = porPlat.get(p).get(chave);
         Map<String, Metricas> porPlataforma = new LinkedHashMap<>();
@@ -429,7 +469,8 @@ public class PainelService {
             serie.add(new PontoSerie(pts.get(0).periodo(), somarLojas(pts.stream().map(PontoSerie::metricas).toList()),
                     pts.stream().anyMatch(PontoSerie::alteracaoCardapio),
                     pts.stream().map(PontoSerie::faturamentoIfood).reduce(null, PainelService::soma),
-                    pts.stream().map(PontoSerie::faturamento99).reduce(null, PainelService::soma)));
+                    pts.stream().map(PontoSerie::faturamento99).reduce(null, PainelService::soma),
+                    Pronto.somar(pts.stream().map(PontoSerie::pronto).toList())));
         }
         Map<LocalDate, List<DiaLoja>> porDia = new java.util.TreeMap<>();
         ls.forEach(l -> l.dias().forEach(d -> porDia.computeIfAbsent(d.dia(), x -> new ArrayList<>()).add(d)));
