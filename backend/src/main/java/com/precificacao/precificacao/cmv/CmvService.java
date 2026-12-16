@@ -122,7 +122,7 @@ public class CmvService {
                        (SELECT max(h.criado_em) FROM item_cmv_historico h WHERE h.item_id = i.id) cmv_em,
                        EXISTS (SELECT 1 FROM item_ifood_vinculo v WHERE v.item_id = i.id AND NOT v.ignorado) do_ifood
                 FROM itens i WHERE i.loja_id = ? AND i.ativo ORDER BY lower(i.nome_item)""", (rs, i) -> {
-            BigDecimal cmv = rs.getBigDecimal(3);
+            BigDecimal cmv = semCusto(rs.getBigDecimal(3));
             BigDecimal preco = rs.getBigDecimal(4);
             BigDecimal pct = cmv == null || preco == null || preco.signum() <= 0 ? null
                     : cmv.multiply(CEM).divide(preco, 1, RoundingMode.HALF_UP);
@@ -202,8 +202,8 @@ public class CmvService {
             throw new IllegalArgumentException("O CMV não pode ser negativo");
         }
         BigDecimal novo = cmv == null ? null : cmv.setScale(2, RoundingMode.HALF_UP);
-        BigDecimal antes = jdbc.queryForObject("SELECT cmv FROM itens WHERE id = ?", BigDecimal.class, itemId);
-        jdbc.update("UPDATE itens SET cmv = ?, atualizado_em = now() WHERE id = ?", novo, itemId);
+        BigDecimal antes = semCusto(jdbc.queryForObject("SELECT cmv FROM itens WHERE id = ?", BigDecimal.class, itemId));
+        jdbc.update("UPDATE itens SET cmv = ?, atualizado_em = now() WHERE id = ?", novo == null ? BigDecimal.ZERO : novo, itemId);
         historico.registrar(itemId, novo, antes, CmvHistorico.MANUAL);
     }
 
@@ -228,9 +228,14 @@ public class CmvService {
                 INSERT INTO itens (loja_id, nome_item, cmv, preco_venda_atual_ifood, ativo, comercializado,
                                    criado_em, atualizado_em)
                 VALUES (?, ?, ?, ?, true, true, now(), now()) RETURNING id""", Long.class,
-                lojaId, n.length() > 150 ? n.substring(0, 150) : n, c, precoIfood);
+                lojaId, n.length() > 150 ? n.substring(0, 150) : n, c == null ? BigDecimal.ZERO : c, precoIfood);
         historico.registrar(id, c, null, CmvHistorico.CADASTRO);
         return id;
+    }
+
+    /** CMV 0 = ainda sem custo (o banco não aceita vazio; a importação do iFood também grava 0). */
+    static BigDecimal semCusto(BigDecimal cmv) {
+        return cmv == null || cmv.signum() == 0 ? null : cmv;
     }
 
     public List<CmvHistorico.Mudanca> historico(long itemId) {

@@ -29,6 +29,8 @@ public class CmvHistorico {
 
     /** Registra se o CMV mudou (mesmo valor não vira linha). */
     public void registrar(long itemId, BigDecimal novo, BigDecimal anterior, String fonte) {
+        novo = novo == null || novo.signum() == 0 ? null : novo;          // 0 = ainda sem custo
+        anterior = anterior == null || anterior.signum() == 0 ? null : anterior;
         if (novo == null && anterior == null) {
             return;
         }

@@ -175,6 +175,6 @@ public class CmvPlanilha {
 
     private List<ItemLoja> itens(long lojaId) {
         return jdbc.query("SELECT id, nome_item, cmv FROM itens WHERE loja_id = ? AND ativo ORDER BY lower(nome_item)",
-                (rs, i) -> new ItemLoja(rs.getLong(1), rs.getString(2), rs.getBigDecimal(3)), lojaId);
+                (rs, i) -> new ItemLoja(rs.getLong(1), rs.getString(2), CmvService.semCusto(rs.getBigDecimal(3))), lojaId);
     }
 }
