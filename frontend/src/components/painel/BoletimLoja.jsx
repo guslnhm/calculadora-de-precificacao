@@ -7,6 +7,7 @@ import { COR_MARCA, botao, caixa, campo, cor, corPlataforma, dataCurta, inteiro,
 import { GraficoBarras, GraficoLinha, MapaCalor } from "./Graficos";
 import { SuperLoja } from "./SeloSuper";
 
+const META_PRONTO = 0.85;
 const META_CONVERSAO = 0.15;
 const CHAVE_PORTAL_ABERTO = "boletimPortalAberto";
 
@@ -488,7 +489,8 @@ export default function BoletimLoja({ dados, onAtualizar, somenteLeitura = false
         {temPronto && (
           <Cartao titulo="% de conclusão" valor={percentual(prontoAtual?.taxa)}
                   delta={variacao(deltaPronto, { pontos: true })}
-                  nota={prontoAtual ? `${inteiro(prontoAtual.prontos)} de ${inteiro(prontoAtual.concluidos)} pedidos com "pronto" (iFood)` : "sem pedidos do iFood no período"} />
+                  nota={!prontoAtual ? "sem pedidos do iFood no período" : prontoAtual.taxa >= META_PRONTO ? "✓ dentro da meta (85%)" : "✕ abaixo da meta de 85%"}
+                  destaque={!prontoAtual ? undefined : prontoAtual.taxa >= META_PRONTO ? "#9FD3B5" : "#F2B79B"} />
         )}
         <Cartao titulo="Novos clientes" valor={inteiro(a.novosClientes)} delta={variacao(v.novosClientes)} nota={nota99(n99?.novosClientes != null)} />
         <Cartao titulo="Repasse" valor={reaisCurto(a.repasse)} delta={variacao(v.repasse)}
@@ -551,7 +553,7 @@ export default function BoletimLoja({ dados, onAtualizar, somenteLeitura = false
                         series={[{ nome: "Conversão", cor: cor.serie1, valores: val("conversao") }]} />
         </Bloco>
         {temPronto && (
-          <Bloco titulo="% de conclusão" subtitulo='pedidos do iFood marcados como "pronto" ÷ concluídos'>
+          <Bloco titulo="% de conclusão" subtitulo='meta mínima 85% · pedidos do iFood marcados como "pronto" ÷ concluídos'>
             <GraficoLinha rotulos={rotulos} formato={(n) => percentual(n)}
                           series={[{ nome: "% de conclusão", cor: cor.serie1, valores: serie.map((s) => s.pronto?.taxa ?? null) }]} />
           </Bloco>
