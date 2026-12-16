@@ -67,22 +67,6 @@ public class BaseHistoricaController {
         return base.metricas(tipo, inicio, merchant);
     }
 
-    public record AlteracaoCardapio(String chave, String periodoTipo, LocalDate inicio, boolean valor) {
-    }
-
-    /** Botão do boletim: marca/desmarca a alteração de cardápio da loja no período (todas as operações dela). */
-    @PutMapping("/alteracao-cardapio")
-    public Map<String, Object> alteracaoCardapio(@RequestBody AlteracaoCardapio req) {
-        List<Integer> ops = painel.operacoesDaChave(req.chave());
-        if (ops.isEmpty()) {
-            throw new IllegalArgumentException("Esta loja não está ligada a uma operação da base histórica");
-        }
-        for (Integer op : ops) {
-            base.marcarAlteracaoCardapio(op, req.periodoTipo(), req.inicio(), req.valor());
-        }
-        return Map.of("ok", true, "operacoes", ops.size());
-    }
-
     @PutMapping("/metricas")
     public Map<String, Object> salvarMetrica(@RequestBody BaseHistoricaService.EdicaoMetrica req) {
         base.salvarMetrica(req);
