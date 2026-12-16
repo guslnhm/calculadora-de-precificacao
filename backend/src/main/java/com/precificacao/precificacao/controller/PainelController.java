@@ -135,6 +135,35 @@ public class PainelController {
         return Map.of("ok", true, "periodo", p);
     }
 
+    public record AlteracaoCardapio(String chave, String periodoTipo, LocalDate inicio, boolean valor) {
+    }
+
+    /**
+     * Botão do boletim: marca/desmarca a alteração de cardápio da loja na semana (no mês: marca a primeira semana
+     * que começa nele; desmarcar tira todas as do mês). Grava no banco do site; a base antiga só é lida.
+     */
+    @PutMapping("/alteracao-cardapio")
+    public Map<String, Object> alteracaoCardapio(@RequestBody AlteracaoCardapio req, HttpServletRequest http) {
+        if (req.chave() == null || req.chave().isBlank() || req.inicio() == null) {
+            throw new IllegalArgumentException("Informe a loja e o período");
+        }
+        Sessao s = Sessao.de(http);
+        Object u = s != null ? s.nome() : http.getAttribute("usuarioNome");
+        String usuario = u == null ? null : u.toString();
+        boolean mensal = "MENSAL".equalsIgnoreCase(req.periodoTipo());
+        java.util.List<LocalDate> semanas;
+        if (!mensal) {
+            semanas = java.util.List.of(req.inicio().with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY)));
+        } else {
+            LocalDate mes = req.inicio().withDayOfMonth(1);
+            semanas = req.valor()
+                    ? java.util.List.of(mes.with(java.time.temporal.TemporalAdjusters.nextOrSame(java.time.DayOfWeek.MONDAY)))
+                    : repo.semanasComAlteracao(req.chave(), mes, mes.with(java.time.temporal.TemporalAdjusters.lastDayOfMonth()));
+        }
+        semanas.forEach(sem -> repo.marcarAlteracaoCardapio(req.chave(), sem, req.valor(), usuario));
+        return Map.of("ok", true, "semanas", semanas);
+    }
+
     @PutMapping("/manual")
     public Map<String, Object> manual(@RequestBody ManualRequest req, HttpServletRequest http) {
         if (req.chave() == null || req.chave().isBlank() || req.inicio() == null) {

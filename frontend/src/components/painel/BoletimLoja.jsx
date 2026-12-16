@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { baseApi, painelApi } from "../../services/api";
+import { painelApi } from "../../services/api";
 import { dataHora } from "../monitor/ui";
 import { Cartao, Selo } from "./Carteira";
 import { COR_MARCA, botao, caixa, campo, cor, corPlataforma, dataCurta, inteiro, minutos, nomePlataforma, percentual, reais, reaisCurto,
@@ -298,7 +298,7 @@ function AlteracaoCardapio({ dados, onSalvo }) {
     setMarcado(novo);
     setMsg("salvando…");
     try {
-      await baseApi.alteracaoCardapio({ chave: dados.chave, periodoTipo: dados.periodo.tipo, inicio: dados.periodo.inicio, valor: novo });
+      await painelApi.alteracaoCardapio({ chave: dados.chave, periodoTipo: dados.periodo.tipo, inicio: dados.periodo.inicio, valor: novo });
       setMsg("salvo");
       setTimeout(() => onSalvo?.(), 2500);
     } catch (e) {
