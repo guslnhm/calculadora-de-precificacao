@@ -1,7 +1,6 @@
 /*import { Link, Route, Routes, useLocation } from "react-router-dom";
 import LojasPage from "./pages/LojasPage";
 import ItensPage from "./pages/ItensPage";
-import CmvPage from "./pages/CmvPage";
 import SimulacaoPage from "./pages/SimulacaoPage";
 
 function NavLink({ to, children }) {
@@ -96,6 +95,7 @@ import { useEffect, useState } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import LojasPage from "./pages/LojasPage";
 import ItensPage from "./pages/ItensPage";
+import CmvPage from "./pages/CmvPage";
 import SimulacaoPage from "./pages/SimulacaoPage";
 import LoginPage from "./pages/LoginPage";
 import SimulacaoReversaPage from "./pages/SimulacaoReversaPage";
