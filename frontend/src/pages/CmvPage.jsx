@@ -10,6 +10,7 @@ const FILTROS = [
   { id: "VENDENDO", rotulo: "À venda" },
   { id: "SEM_CMV", rotulo: "Sem CMV" },
   { id: "PARADOS", rotulo: "Não serão mais vendidos" },
+  { id: "PRECO", rotulo: "Preço do iFood mudou" },
 ];
 
 const FONTES = { CADASTRO: "cadastro", MANUAL: "edição", PLANILHA: "planilha de custos", IMPORTACAO: "importação" };
@@ -223,6 +224,20 @@ export default function CmvPage({ mentorado = false }) {
     }
   }
 
+  async function atualizarPrecos(ids) {
+    setOcupado(true);
+    setErro("");
+    try {
+      const x = await cmvApi.atualizarPrecos(lojaId, ids);
+      setDados(x.loja);
+      setAviso(x.atualizados === 1 ? "1 preço atualizado com o do iFood." : `${x.atualizados} preços atualizados com os do iFood.`);
+    } catch (e) {
+      setErro(e.message);
+    } finally {
+      setOcupado(false);
+    }
+  }
+
   async function criar(item) {
     setOcupado(true);
     setErro("");
@@ -245,13 +260,15 @@ export default function CmvPage({ mentorado = false }) {
       if (filtro === "PARADOS") return !i.comercializado;
       if (!i.comercializado) return false;
       if (filtro === "SEM_CMV") return i.cmv == null;
+      if (filtro === "PRECO") return !!i.alertaPreco;
       return true;
     });
   }, [dados, filtro, busca]);
 
   const itemSel = dados?.itens.find((i) => i.id === selecionado) || null;
   const r = dados?.resumo || {};
-  const contagem = { VENDENDO: r.vendendo, SEM_CMV: r.semCmv, PARADOS: r.naoComercializados };
+  const alertas = (r.precoMudou || 0) + (r.precoNovo || 0);
+  const contagem = { VENDENDO: r.vendendo, SEM_CMV: r.semCmv, PARADOS: r.naoComercializados, PRECO: alertas };
 
   return (
     <div style={s.page}>
@@ -307,6 +324,29 @@ export default function CmvPage({ mentorado = false }) {
             ))}
           </div>
 
+          {alertas > 0 && (
+            <div style={{ background: "rgba(244,184,63,0.16)", border: `2px solid ${cores.amareloMarca}`, borderRadius: 16,
+                          padding: "14px 18px", display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", justifyContent: "space-between" }}>
+              <div>
+                <div style={{ fontWeight: 800, fontSize: 16 }}>
+                  {r.precoMudou > 0 && `${r.precoMudou} ${r.precoMudou === 1 ? "item mudou" : "itens mudaram"} de preço no iFood`}
+                  {r.precoMudou > 0 && r.precoNovo > 0 && " · "}
+                  {r.precoNovo > 0 && `${r.precoNovo} ${r.precoNovo === 1 ? "item sem preço" : "itens sem preço"} aqui, com preço no iFood`}
+                </div>
+                <div style={{ ...s.suave, marginTop: 2 }}>
+                  A calculadora só troca o preço quando você manda atualizar. Até lá, CMV % e lucro usam o preço antigo.
+                  {dados.cardapioLidoEm && ` Cardápio do iFood lido em ${new Date(dados.cardapioLidoEm).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}.`}
+                </div>
+              </div>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                {filtro !== "PRECO" && <button type="button" style={s.botaoSec} onClick={() => setFiltro("PRECO")}>Ver só esses</button>}
+                <button type="button" style={s.botao} disabled={ocupado} onClick={() => atualizarPrecos(null)}>
+                  Atualizar {alertas === 1 ? "o preço" : `os ${alertas} preços`}
+                </button>
+              </div>
+            </div>
+          )}
+
           {novo && <NovoItem ocupado={ocupado} onCriar={criar} onCancelar={() => setNovo(false)} />}
 
           <div style={{ display: "flex", flexWrap: "wrap", gap: 16, alignItems: "flex-start" }}>
@@ -344,7 +384,23 @@ export default function CmvPage({ mentorado = false }) {
                           <span style={{ fontWeight: 600, textDecoration: i.comercializado ? "none" : "line-through" }}>{i.nome}</span>{" "}
                           <span style={pilula(i.doIfood ? cores.laranja : cores.cinza)}>{i.doIfood ? "iFood" : "manual"}</span>
                         </td>
-                        <td style={{ ...s.td, textAlign: "right", whiteSpace: "nowrap" }}>{i.precoIfood != null ? reais(i.precoIfood) : <span style={s.suave}>—</span>}</td>
+                        <td style={{ ...s.td, textAlign: "right", whiteSpace: "nowrap" }}>
+                          <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 3 }}>
+                            <span>{i.precoIfood != null ? reais(i.precoIfood) : <span style={s.suave}>—</span>}</span>
+                            {i.alertaPreco && i.comercializado && (
+                              <>
+                                <span style={{ fontSize: 12, fontWeight: 700, color: cores.vermelho }}>iFood agora: {reais(i.precoIfoodAgora)}</span>
+                                <button type="button" style={{ ...s.botaoSec, padding: "2px 10px", minHeight: 0, fontSize: 12 }} disabled={ocupado}
+                                        onClick={(e) => { e.stopPropagation(); atualizarPrecos([i.id]); }}>Atualizar</button>
+                              </>
+                            )}
+                            {i.outrasUnidades?.length > 0 && (
+                              <span style={{ fontSize: 12, ...s.suave }} title={i.outrasUnidades.map((o) => `${o.nome}: ${reais(o.preco)}`).join("\n")}>
+                                preço diferente em {i.outrasUnidades.length} {i.outrasUnidades.length === 1 ? "unidade" : "unidades"}
+                              </span>
+                            )}
+                          </div>
+                        </td>
                         <td style={{ ...s.td, textAlign: "right" }}>
                           {i.comercializado ? <CampoCmv item={i} ocupado={ocupado} onSalvar={salvarCmv} /> : (i.cmv != null ? reais(i.cmv) : "—")}
                         </td>
