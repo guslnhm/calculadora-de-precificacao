@@ -33,6 +33,19 @@ public class ItemService {
     private final LojaRepository lojaRepository;
     private final LojaConfiguracaoPlataformaRepository configuracaoRepository;
 
+    private com.precificacao.precificacao.cmv.CmvHistorico historico;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setHistorico(com.precificacao.precificacao.cmv.CmvHistorico historico) {
+        this.historico = historico;
+    }
+
+    private void registrarCmv(Item item, java.math.BigDecimal anterior, String fonte) {
+        if (historico != null && item.getId() != null) {
+            historico.registrar(item.getId(), item.getCmv(), anterior, fonte);
+        }
+    }
+
     public ItemService(ItemRepository itemRepository, LojaRepository lojaRepository, LojaConfiguracaoPlataformaRepository configuracaoRepository) {
         this.itemRepository = itemRepository;
         this.lojaRepository = lojaRepository;
@@ -100,6 +113,7 @@ public class ItemService {
         item.setAtualizadoEm(LocalDateTime.now());
 
         Item itemSalvo = itemRepository.save(item);
+        registrarCmv(itemSalvo, null, com.precificacao.precificacao.cmv.CmvHistorico.CADASTRO);
         return toResponseDTO(itemSalvo);
     }
 
@@ -185,9 +199,11 @@ public class ItemService {
                 }
 
                 if (existente != null) {
+                    java.math.BigDecimal antes = existente.getCmv();
                     existente.setCmv(cmv.setScale(2, RoundingMode.HALF_UP));
                     existente.setAtualizadoEm(LocalDateTime.now());
                     itemRepository.save(existente);
+                    registrarCmv(existente, antes, com.precificacao.precificacao.cmv.CmvHistorico.PLANILHA);
                     itensAtualizados++;
                     continue;
                 }
@@ -211,6 +227,7 @@ public class ItemService {
                 item.setAtualizadoEm(LocalDateTime.now());
 
                 item = itemRepository.save(item);
+                registrarCmv(item, null, com.precificacao.precificacao.cmv.CmvHistorico.PLANILHA);
                 porId.put(item.getId(), item);
                 porNome.computeIfAbsent(NomesParecidos.normalizar(item.getNomeItem()), k -> new java.util.ArrayList<>())
                         .add(item);
@@ -401,6 +418,7 @@ public class ItemService {
         Loja loja = lojaRepository.findById(dto.getLojaId())
                 .orElseThrow(() -> new RuntimeException("Loja não encontrada"));
 
+        java.math.BigDecimal cmvAntes = item.getCmv();
         item.setLoja(loja);
         item.setNomeItem(dto.getNomeItem());
         item.setCmv(dto.getCmv());
@@ -410,6 +428,7 @@ public class ItemService {
         item.setAtualizadoEm(LocalDateTime.now());
 
         Item itemSalvo = itemRepository.save(item);
+        registrarCmv(itemSalvo, cmvAntes, com.precificacao.precificacao.cmv.CmvHistorico.MANUAL);
         return toResponseDTO(itemSalvo);
     }
 

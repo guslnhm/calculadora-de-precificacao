@@ -61,6 +61,10 @@ public class AuthTokenFilter extends OncePerRequestFilter {
     static boolean permitidoAoMentorado(HttpServletRequest req, Sessao s) {
         String path = caminho(req);
         String metodo = req.getMethod();
+        // controle de CMV: o CmvController só deixa ver/editar as lojas ligadas às unidades do mentorado
+        if (path.startsWith("/cmv/") && ("GET".equals(metodo) || "PUT".equals(metodo) || "POST".equals(metodo))) {
+            return true;
+        }
         if ("GET".equals(metodo)) {
             if (path.equals("/painel/carteira") || path.equals("/painel/dia/carteira") || path.equals("/auth/eu")) {
                 return true;
