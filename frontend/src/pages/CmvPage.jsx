@@ -3,6 +3,7 @@ import { cmvApi } from "../services/api";
 import { cores, pilula, s } from "../components/monitor/ui";
 import { reais, lerPreco } from "../components/cardapio/Controles";
 import ImportarIfood from "../components/cmv/ImportarIfood";
+import PlanilhaCustos from "../components/cmv/PlanilhaCustos";
 
 // Controle de CMV da loja: CMV editável a qualquer momento (com histórico), CMV % e lucro com o preço do iFood,
 // e "não será mais comercializado". Mentorado: só a(s) loja(s) dele.
@@ -168,6 +169,7 @@ export default function CmvPage({ mentorado = false }) {
   const [selecionado, setSelecionado] = useState(null);
   const [historico, setHistorico] = useState(null);
   const [novo, setNovo] = useState(false);
+  const [planilha, setPlanilha] = useState(false);
 
   useEffect(() => {
     cmvApi.lojas().then((l) => {
@@ -295,7 +297,10 @@ export default function CmvPage({ mentorado = false }) {
           )}
         </div>
         {dados && (
-          <button type="button" style={s.botao} onClick={() => setNovo(true)} disabled={novo}>+ Novo item</button>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button type="button" style={s.botaoSec} onClick={() => setPlanilha(true)} disabled={planilha}>Importar planilha de custos</button>
+            <button type="button" style={s.botao} onClick={() => setNovo(true)} disabled={novo}>+ Novo item</button>
+          </div>
         )}
       </div>
 
@@ -351,6 +356,16 @@ export default function CmvPage({ mentorado = false }) {
           {!mentorado && dados.itens.length === 0 && dados.unidades.length > 0 && (
             <ImportarIfood key={dados.id} lojaId={dados.id}
                            onImportado={(x) => { setDados(x.loja); setAviso(`${x.criados} itens importados do iFood. Agora é preencher o CMV.`); }} />
+          )}
+
+          {planilha && (
+            <PlanilhaCustos key={dados.id} lojaId={dados.id} nomeLoja={dados.nome} onFechar={() => setPlanilha(false)}
+              onSalvo={(x) => {
+                setDados(x.loja);
+                setPlanilha(false);
+                const r2 = x.resultado;
+                setAviso(`Planilha salva: ${r2.atualizados} CMVs atualizados${r2.criados ? `, ${r2.criados} itens novos` : ""}${r2.iguais ? `, ${r2.iguais} já estavam iguais` : ""}.`);
+              }} />
           )}
 
           {novo && <NovoItem ocupado={ocupado} onCriar={criar} onCancelar={() => setNovo(false)} />}

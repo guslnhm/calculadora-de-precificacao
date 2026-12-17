@@ -25,10 +25,53 @@ public class CmvController {
 
     private final CmvService service;
     private final com.precificacao.precificacao.cmv.CmvImportacao importacao;
+    private final com.precificacao.precificacao.cmv.CmvPlanilha planilha;
+    private final com.precificacao.precificacao.service.ItemService itens;
 
-    public CmvController(CmvService service, com.precificacao.precificacao.cmv.CmvImportacao importacao) {
+    public CmvController(CmvService service, com.precificacao.precificacao.cmv.CmvImportacao importacao,
+                         com.precificacao.precificacao.cmv.CmvPlanilha planilha,
+                         com.precificacao.precificacao.service.ItemService itens) {
         this.service = service;
         this.importacao = importacao;
+        this.planilha = planilha;
+        this.itens = itens;
+    }
+
+    public record SalvarPlanilhaRequest(List<com.precificacao.precificacao.cmv.CmvPlanilha.Decisao> linhas) {
+    }
+
+    /** Lê a planilha de custos e sugere o item de cada linha (nada é gravado). */
+    @PostMapping("/lojas/{lojaId}/planilha")
+    public com.precificacao.precificacao.cmv.CmvPlanilha.Previa lerPlanilha(@PathVariable long lojaId,
+            @org.springframework.web.bind.annotation.RequestParam("arquivo") org.springframework.web.multipart.MultipartFile arquivo,
+            HttpServletRequest http) throws java.io.IOException {
+        exigirLoja(http, lojaId);
+        if (arquivo == null || arquivo.isEmpty()) {
+            throw new IllegalArgumentException("Envie a planilha (.xlsx)");
+        }
+        try (java.io.InputStream in = arquivo.getInputStream()) {
+            return planilha.ler(lojaId, in);
+        }
+    }
+
+    @PostMapping("/lojas/{lojaId}/planilha/salvar")
+    public Map<String, Object> salvarPlanilha(@PathVariable long lojaId, @RequestBody SalvarPlanilhaRequest req,
+                                              HttpServletRequest http) {
+        exigirLoja(http, lojaId);
+        var r = planilha.salvar(lojaId, req.linhas() == null ? List.of() : req.linhas());
+        return Map.of("resultado", r, "loja", service.loja(lojaId));
+    }
+
+    /** Planilha modelo com os itens da loja (A = nome, B = CMV a preencher, C = código). */
+    @GetMapping("/lojas/{lojaId}/planilha-modelo")
+    public ResponseEntity<byte[]> modelo(@PathVariable long lojaId, HttpServletRequest http) {
+        exigirLoja(http, lojaId);
+        byte[] xlsx = itens.planilhaCustos(lojaId);
+        return ResponseEntity.ok()
+                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"custos-loja-" + lojaId + ".xlsx\"")
+                .contentType(org.springframework.http.MediaType.parseMediaType(
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .body(xlsx);
     }
 
     public record ImportarRequest(List<String> ifoodIds) {

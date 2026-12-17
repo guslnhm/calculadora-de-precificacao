@@ -96,9 +96,9 @@ public class CmvImportacao {
             if (id == null) {
                 String nome = i.nome().strip();
                 id = jdbc.queryForObject("""
-                        INSERT INTO itens (loja_id, nome_item, preco_venda_atual_ifood, ativo, comercializado,
+                        INSERT INTO itens (loja_id, nome_item, cmv, preco_venda_atual_ifood, ativo, comercializado,
                                            criado_em, atualizado_em)
-                        VALUES (?, ?, ?, true, true, now(), now()) RETURNING id""", Long.class,
+                        VALUES (?, ?, 0, ?, true, true, now(), now()) RETURNING id""", Long.class,
                         lojaId, nome.length() > 150 ? nome.substring(0, 150) : nome, i.preco());
                 porNome.put(chave, id);
                 criados++;

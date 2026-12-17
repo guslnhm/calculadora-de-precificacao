@@ -250,7 +250,7 @@ public class ItemService {
         return response;
     }
 
-    private String obterTextoCelula(Cell cell) {
+    public static String obterTextoCelula(Cell cell) {
         if (cell == null) {
             return "";
         }
@@ -274,7 +274,7 @@ public class ItemService {
         };
     }
 
-    private BigDecimal obterBigDecimalCelula(Cell cell) {
+    public static BigDecimal obterBigDecimalCelula(Cell cell) {
         if (cell == null) {
             return null;
         }
