@@ -16,5 +16,5 @@ CREATE INDEX IF NOT EXISTS ix_item_cmv_historico_item ON item_cmv_historico (ite
 INSERT INTO item_cmv_historico (item_id, cmv, anterior, fonte, usuario, criado_em)
 SELECT i.id, i.cmv, NULL, 'CADASTRO', NULL, COALESCE(i.criado_em, now())
 FROM itens i
-WHERE i.cmv IS NOT NULL AND i.cmv > 0   -- 0 = ainda sem custo
+WHERE i.cmv IS NOT NULL
   AND NOT EXISTS (SELECT 1 FROM item_cmv_historico h WHERE h.item_id = i.id);
