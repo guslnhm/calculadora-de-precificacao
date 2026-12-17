@@ -523,6 +523,8 @@ export const cmvApi = {
   salvarCmv: (itemId, cmv) => requisicao("PUT", `/cmv/itens/${itemId}/cmv`, { cmv }),
   comercializado: (itemId, valor) => requisicao("PUT", `/cmv/itens/${itemId}/comercializado`, { valor }),
   historico: (itemId) => requisicao("GET", `/cmv/itens/${itemId}/historico`),
+  cardapioIfood: (lojaId) => requisicao("GET", `/cmv/lojas/${lojaId}/cardapio-ifood`),
+  importarIfood: (lojaId, ifoodIds) => requisicao("POST", `/cmv/lojas/${lojaId}/importar-ifood`, { ifoodIds }),
   atualizarPrecos: (lojaId, itemIds) => requisicao("POST", `/cmv/lojas/${lojaId}/atualizar-precos`, { itemIds: itemIds || [] }),
 };
 

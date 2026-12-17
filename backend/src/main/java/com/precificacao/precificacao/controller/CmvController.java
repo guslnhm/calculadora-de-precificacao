@@ -24,9 +24,35 @@ import java.util.Map;
 public class CmvController {
 
     private final CmvService service;
+    private final com.precificacao.precificacao.cmv.CmvImportacao importacao;
 
-    public CmvController(CmvService service) {
+    public CmvController(CmvService service, com.precificacao.precificacao.cmv.CmvImportacao importacao) {
         this.service = service;
+        this.importacao = importacao;
+    }
+
+    public record ImportarRequest(List<String> ifoodIds) {
+    }
+
+    /** Loja nova: itens do cardápio do iFood (unidade principal) para escolher o que importar. Só equipe. */
+    @GetMapping("/lojas/{lojaId}/cardapio-ifood")
+    public com.precificacao.precificacao.cmv.CmvImportacao.Previa cardapioIfood(@PathVariable long lojaId, HttpServletRequest http) {
+        exigirEquipe(http);
+        return importacao.previa(lojaId);
+    }
+
+    @PostMapping("/lojas/{lojaId}/importar-ifood")
+    public Map<String, Object> importar(@PathVariable long lojaId, @RequestBody ImportarRequest req, HttpServletRequest http) {
+        exigirEquipe(http);
+        Object u = http.getAttribute("usuarioNome");
+        int n = importacao.importar(lojaId, req.ifoodIds() == null ? List.of() : req.ifoodIds(), u == null ? null : u.toString());
+        return Map.of("criados", n, "loja", service.loja(lojaId));
+    }
+
+    private void exigirEquipe(HttpServletRequest http) {
+        if (permitidas(http) != null) {
+            throw new SecurityException("Só a consultoria importa o cardápio");
+        }
     }
 
     public record CmvRequest(BigDecimal cmv) {

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { cmvApi } from "../services/api";
 import { cores, pilula, s } from "../components/monitor/ui";
 import { reais, lerPreco } from "../components/cardapio/Controles";
+import ImportarIfood from "../components/cmv/ImportarIfood";
 
 // Controle de CMV da loja: CMV editável a qualquer momento (com histórico), CMV % e lucro com o preço do iFood,
 // e "não será mais comercializado". Mentorado: só a(s) loja(s) dele.
@@ -345,6 +346,11 @@ export default function CmvPage({ mentorado = false }) {
                 </button>
               </div>
             </div>
+          )}
+
+          {!mentorado && dados.itens.length === 0 && dados.unidades.length > 0 && (
+            <ImportarIfood key={dados.id} lojaId={dados.id}
+                           onImportado={(x) => { setDados(x.loja); setAviso(`${x.criados} itens importados do iFood. Agora é preencher o CMV.`); }} />
           )}
 
           {novo && <NovoItem ocupado={ocupado} onCriar={criar} onCancelar={() => setNovo(false)} />}
