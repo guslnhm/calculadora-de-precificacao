@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { cmvApi } from "../services/api";
-import { cores, pilula, s } from "../components/monitor/ui";
+import { cores, pilula, s, useTelaEstreita } from "../components/monitor/ui";
+import Segmentado from "../components/Segmentado";
 import { reais, lerPreco } from "../components/cardapio/Controles";
 import ImportarIfood from "../components/cmv/ImportarIfood";
 import PlanilhaCustos from "../components/cmv/PlanilhaCustos";
@@ -11,8 +12,8 @@ import PlanilhaCustos from "../components/cmv/PlanilhaCustos";
 const FILTROS = [
   { id: "VENDENDO", rotulo: "À venda" },
   { id: "SEM_CMV", rotulo: "Sem CMV" },
-  { id: "PARADOS", rotulo: "Não serão mais vendidos" },
-  { id: "PRECO", rotulo: "Preço do iFood mudou" },
+  { id: "PARADOS", rotulo: "Fora de venda" },
+  { id: "PRECO", rotulo: "Preço mudou" },
 ];
 
 const FONTES = { CADASTRO: "cadastro", MANUAL: "edição do CMV", PLANILHA: "planilha de custos", IMPORTACAO: "importação", PRECO: "preço do iFood atualizado" };
@@ -219,6 +220,9 @@ export default function CmvPage({ mentorado = false }) {
   const [historico, setHistorico] = useState(null);
   const [novo, setNovo] = useState(false);
   const [planilha, setPlanilha] = useState(false);
+  const estreita = useTelaEstreita(1000);
+  // mesma grade de 4 colunas para os cartões e para tabela (3) + histórico (1): as bordas se alinham
+  const grade = { display: "grid", gap: 16, gridTemplateColumns: estreita ? "repeat(2, minmax(0, 1fr))" : "repeat(4, minmax(0, 1fr))" };
 
   useEffect(() => {
     cmvApi.lojas().then((l) => {
@@ -323,25 +327,26 @@ export default function CmvPage({ mentorado = false }) {
   const contagem = { VENDENDO: r.vendendo, SEM_CMV: r.semCmv, PARADOS: r.naoComercializados, PRECO: alertas };
 
   return (
-    <div style={s.page}>
-      <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "flex-end", gap: 12 }}>
-        <div>
-          <div style={{ ...s.suave, textTransform: "uppercase", fontWeight: 600, fontSize: 12 }}>Controle de CMV</div>
-          <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12, marginTop: 4 }}>
-            <h2 style={{ ...s.titulo, margin: 0 }}>{dados?.nome || "CMV"}</h2>
-            {lojas && lojas.length > 1 && (
-              <label style={{ display: "flex", alignItems: "center", gap: 6, ...s.suave }}>Trocar loja
-                <select style={{ ...s.input, width: "auto" }} value={lojaId} onChange={(e) => setLojaId(e.target.value)}>
+    <div style={{ ...s.page, display: "flex", flexDirection: "column", gap: 16 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", alignItems: "flex-end", gap: 16 }}>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ ...s.suave, textTransform: "uppercase", fontWeight: 600, fontSize: 12, letterSpacing: ".04em" }}>Controle de CMV</div>
+          <h2 style={{ ...s.titulo, margin: "4px 0 0" }}>{dados?.nome || "CMV"}</h2>
+          {(dados || (lojas && lojas.length > 1)) && (
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 12, marginTop: 8 }}>
+              {lojas && lojas.length > 1 && (
+                <select style={{ ...s.input, width: "auto", maxWidth: 320, minHeight: 36, padding: "6px 10px" }} value={lojaId}
+                        aria-label="Trocar loja" onChange={(e) => setLojaId(e.target.value)}>
                   {lojas.map((l) => <option key={l.id} value={l.id}>{l.nome}</option>)}
                 </select>
-              </label>
-            )}
-          </div>
-          {dados && (
-            <div style={{ ...s.suave, marginTop: 6 }}>
+              )}
+              {dados && (
+            <span style={{ ...s.suave, fontSize: 13 }}>
               {dados.unidades.length === 0
                 ? (mentorado ? "Loja ainda sem unidade do iFood ligada." : "Loja ainda não ligada ao iFood (ligue na aba Lojas).")
                 : `Ligada a ${dados.unidades.length === 1 ? dados.unidades[0].nome : `${dados.unidades.length} unidades do iFood (principal: ${dados.unidades[0].nome})`}`}
+            </span>
+              )}
             </div>
           )}
         </div>
@@ -364,17 +369,17 @@ export default function CmvPage({ mentorado = false }) {
 
       {dados && (
         <>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(180px, 100%), 1fr))", gap: 12 }}>
+          <div style={grade}>
             {[
               ["Itens à venda", r.vendendo, r.naoComercializados ? `+ ${r.naoComercializados} não serão mais vendidos` : ""],
               ["Sem CMV", r.semCmv, r.semCmv ? "preencha para ver a margem" : "todos preenchidos", r.semCmv ? cores.vermelho : undefined],
               ["CMV médio", r.cmvMedio != null ? pct(r.cmvMedio) : "—", "do preço no iFood"],
               ["CMV sem atualizar há 30+ dias", r.cmvAntigo, "vale revisar"],
             ].map(([t, v, n, c]) => (
-              <div key={t} style={s.card}>
-                <div style={{ ...s.suave, textTransform: "uppercase", fontWeight: 600, fontSize: 12 }}>{t}</div>
-                <div style={{ fontSize: 28, fontWeight: 800, marginTop: 6, color: c }}>{v ?? "—"}</div>
-                {n && <div style={{ ...s.suave, marginTop: 2 }}>{n}</div>}
+              <div key={t} style={{ ...s.card, padding: "16px 18px", display: "flex", flexDirection: "column", gap: 4, minHeight: 104, boxSizing: "border-box" }}>
+                <div style={{ ...s.suave, textTransform: "uppercase", fontWeight: 600, fontSize: 12, letterSpacing: ".04em" }}>{t}</div>
+                <div style={{ fontSize: 28, fontWeight: 800, lineHeight: 1.15, color: c }}>{v ?? "—"}</div>
+                <div style={{ ...s.suave, fontSize: 13, marginTop: "auto" }}>{n || "\u00a0"}</div>
               </div>
             ))}
           </div>
@@ -419,18 +424,14 @@ export default function CmvPage({ mentorado = false }) {
 
           {novo && <NovoItem ocupado={ocupado} onCriar={criar} onCancelar={() => setNovo(false)} />}
 
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 16, alignItems: "flex-start" }}>
-            <div style={{ ...s.card, padding: 0, flex: "999 1 620px", minWidth: 0 }}>
-              <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 10, padding: 16, alignItems: "center" }}>
-                <div style={s.abas}>
-                  {FILTROS.map((f) => (
-                    <button key={f.id} type="button" style={filtro === f.id ? s.abaAtiva : s.aba} onClick={() => setFiltro(f.id)}>
-                      {f.rotulo} · {contagem[f.id] ?? 0}
-                    </button>
-                  ))}
-                </div>
-                <input style={{ ...s.input, maxWidth: 220 }} placeholder="Buscar item" aria-label="Buscar item"
-                       value={busca} onChange={(e) => setBusca(e.target.value)} />
+          <div style={{ ...grade, gridTemplateColumns: estreita ? "minmax(0, 1fr)" : grade.gridTemplateColumns, alignItems: "start" }}>
+            <div style={{ ...s.card, padding: 0, gridColumn: estreita ? "auto" : "span 3", minWidth: 0, overflow: "hidden" }}>
+              <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 12, padding: "16px 18px", alignItems: "center",
+                            borderBottom: `1px solid ${cores.borda}` }}>
+                <Segmentado rotulo="Filtrar itens" valor={filtro} onChange={setFiltro}
+                            opcoes={FILTROS.map((f) => ({ id: f.id, rotulo: f.rotulo, contagem: contagem[f.id] ?? 0 }))} />
+                <input style={{ ...s.input, width: 220, maxWidth: "100%", minHeight: 36, padding: "6px 10px", boxSizing: "border-box" }}
+                       placeholder="Buscar item" aria-label="Buscar item" value={busca} onChange={(e) => setBusca(e.target.value)} />
               </div>
               <div style={s.tabelaWrap}>
                 <table style={s.tabela}>
@@ -502,11 +503,11 @@ export default function CmvPage({ mentorado = false }) {
                   </tbody>
                 </table>
               </div>
-              <div style={{ ...s.suave, padding: "12px 16px", fontSize: 13 }}>
+              <div style={{ ...s.suave, padding: "12px 18px", fontSize: 12.5, borderTop: `1px solid ${cores.borda}` }}>
                 O CMV salva ao sair do campo (ou Enter). Desmarcar “Vendendo” = não será mais comercializado: o item sai da lista, o histórico fica.
               </div>
             </div>
-            <aside style={{ ...s.card, flex: "1 1 280px", minWidth: 0 }}>
+            <aside style={{ ...s.card, padding: "16px 18px", minWidth: 0 }}>
               <Historico item={itemSel} mudancas={historico} />
             </aside>
           </div>

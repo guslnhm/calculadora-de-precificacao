@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { cmvApi } from "../../services/api";
 import { cores, pilula, s } from "../monitor/ui";
+import Segmentado from "../Segmentado";
 import { reais } from "../cardapio/Controles";
 
 // Planilha de custos: cada linha vem com o item da loja mais parecido. O usuário confirma, troca ou rejeita;
@@ -137,13 +138,9 @@ export default function PlanilhaCustos({ lojaId, nomeLoja, onSalvo, onFechar }) 
           </div>
 
           <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
-            <div style={s.abas}>
-              {FILTROS.map((f) => (
-                <button key={f.id} type="button" style={filtro === f.id ? s.abaAtiva : s.aba} onClick={() => setFiltro(f.id)}>
-                  {f.rotulo} · {f.id === "REVISAR" ? linhas.filter((l) => !resolvida(l)).length : f.id === "PRONTAS" ? prontas.length : linhas.length}
-                </button>
-              ))}
-            </div>
+            <Segmentado rotulo="Filtrar linhas" valor={filtro} onChange={setFiltro}
+                        opcoes={FILTROS.map((f) => ({ id: f.id, rotulo: f.rotulo,
+                          contagem: f.id === "REVISAR" ? linhas.filter((l) => !resolvida(l)).length : f.id === "PRONTAS" ? prontas.length : linhas.length }))} />
             <button type="button" style={s.botaoSec}
                     onClick={() => linhas.forEach((l) => {
                       if (l.situacao === "PARECIDO" && Number(l.nota) >= 0.85 && !decisoes[l.linha]?.ok) mudar(l.linha, { ok: true });
