@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { lojasIfoodApi } from "../../services/api";
 import { cores, pilula, s } from "../monitor/ui";
+import Segmentado from "../Segmentado";
 
 // Liga as lojas da calculadora às unidades do iFood. Lojas que já existem só são ligadas (nada é importado);
 // uma loja pode agrupar várias unidades (rede) e a unidade principal é a que manda no preço.
@@ -21,8 +22,13 @@ function pct(n) {
   return `${Math.round(Number(n) * 100)}%`;
 }
 
+const VISIVEIS = 4; // rede grande: mostra as primeiras unidades e "ver mais"
+
 function LinhaLoja({ l, livres, ocupado, onVincular }) {
   const [adicionar, setAdicionar] = useState("");
+  const [todas, setTodas] = useState(false);
+  const unidades = todas ? l.unidades : l.unidades.slice(0, VISIVEIS);
+  const escondidas = l.unidades.length - unidades.length;
   const ids = l.unidades.map((u) => u.merchantId);
   const temSug = l.sugestoes.length > 0;
   return (
@@ -33,7 +39,7 @@ function LinhaLoja({ l, livres, ocupado, onVincular }) {
       </td>
       <td style={{ ...s.td, verticalAlign: "top", minWidth: 320 }}>
         <div style={{ display: "grid", gap: 6 }}>
-          {l.unidades.map((u) => (
+          {unidades.map((u) => (
             <div key={u.merchantId} style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
               <label style={{ display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }}
                      title="A unidade principal é a que manda no preço dos itens">
@@ -42,12 +48,21 @@ function LinhaLoja({ l, livres, ocupado, onVincular }) {
                 <span>{u.nome}</span>
               </label>
               {u.principal && l.unidades.length > 1 && <span style={pilula(cores.azul)}>principal</span>}
-              <span style={s.suave}>{u.pedidosSemana} pedidos/sem.</span>
-              <button type="button" style={{ ...s.botaoSec, padding: "2px 8px", minHeight: 0 }} disabled={ocupado}
+              <span style={{ ...s.suave, fontSize: 12.5 }}>{u.pedidosSemana} pedidos/sem.</span>
+              <button type="button" disabled={ocupado}
+                      style={{ width: 24, height: 24, padding: 0, borderRadius: 6, border: `1px solid ${cores.borda}`, background: "transparent",
+                               color: cores.textoSuave, cursor: "pointer", fontSize: 12, lineHeight: "22px" }}
                       aria-label={`Tirar ${u.nome} desta loja`}
                       onClick={() => onVincular(l.id, ids.filter((m) => m !== u.merchantId), null)}>✕</button>
             </div>
           ))}
+          {(escondidas > 0 || (todas && l.unidades.length > VISIVEIS)) && (
+            <button type="button" onClick={() => setTodas((v) => !v)}
+                    style={{ alignSelf: "flex-start", background: "none", border: "none", padding: 0, cursor: "pointer",
+                             color: cores.destaque, fontWeight: 600, fontSize: 13 }}>
+              {todas ? "mostrar menos" : `ver mais ${escondidas} ${escondidas === 1 ? "unidade" : "unidades"}`}
+            </button>
+          )}
           {l.sugestoes.map((g) => (
             <div key={g.merchantId} style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
               <span style={pilula(cores.amarelo)}>sugestão {pct(g.nota)}</span>
@@ -202,15 +217,10 @@ export default function VinculoIfood({ onLojasMudaram }) {
       {aviso && <div style={s.ok}>{aviso}</div>}
 
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, justifyContent: "space-between", alignItems: "center" }}>
-        <div style={s.abas}>
-          {FILTROS.map((f) => (
-            <button key={f.id} type="button" style={filtro === f.id ? s.abaAtiva : s.aba} onClick={() => setFiltro(f.id)}>
-              {f.rotulo} · {contagem[f.id] ?? 0}
-            </button>
-          ))}
-        </div>
-        <input style={{ ...s.input, maxWidth: 220 }} placeholder="Buscar loja" aria-label="Buscar loja"
-               value={busca} onChange={(e) => setBusca(e.target.value)} />
+        <Segmentado rotulo="Filtrar lojas" valor={filtro} onChange={setFiltro}
+                    opcoes={FILTROS.map((f) => ({ id: f.id, rotulo: f.rotulo, contagem: contagem[f.id] ?? 0 }))} />
+        <input style={{ ...s.input, width: 220, maxWidth: "100%", minHeight: 36, padding: "6px 10px", boxSizing: "border-box" }}
+               placeholder="Buscar loja" aria-label="Buscar loja" value={busca} onChange={(e) => setBusca(e.target.value)} />
       </div>
 
       <div style={s.tabelaWrap}>
