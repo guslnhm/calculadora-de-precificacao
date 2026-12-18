@@ -150,7 +150,7 @@ public class CmvService {
 
         List<ItemCmv> vendendo = itens.stream().filter(ItemCmv::comercializado).toList();
         long semCmv = vendendo.stream().filter(x -> x.cmv() == null).count();
-        OffsetDateTime limite = OffsetDateTime.now().minusDays(60);
+        OffsetDateTime limite = OffsetDateTime.now().minusDays(30);
         long antigos = vendendo.stream().filter(x -> x.cmv() != null && x.cmvAtualizadoEm() != null
                 && x.cmvAtualizadoEm().isBefore(limite)).count();
         BigDecimal somaCmv = BigDecimal.ZERO, somaPreco = BigDecimal.ZERO;
@@ -177,6 +177,7 @@ public class CmvService {
      */
     @Transactional
     public int atualizarPrecos(long lojaId, Collection<Long> itemIds) {
+        historico.marcarUsuarioDaTransacao();   // a linha de preço no histórico sai com o nome de quem atualizou
         int n = 0;
         for (ItemCmv i : loja(lojaId).itens()) {
             if (i.alertaPreco() == null || !i.comercializado() || (itemIds != null && !itemIds.contains(i.id()))) {

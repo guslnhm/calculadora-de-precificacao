@@ -97,7 +97,7 @@ export default function AbaConvites({ lojas, convites, onMudou }) {
         )}
         {mentorado && (
           <div style={{ display: "grid", gap: 6 }}>
-            <div style={{ fontSize: 13, color: cor.textoSuave }}>Lojas que a pessoa vai ver (só o Painel, só destas lojas)</div>
+            <div style={{ fontSize: 13, color: cor.textoSuave }}>Lojas que a pessoa vai ver (Painel e CMV dos itens, só destas lojas)</div>
             <SeletorLojas lojas={lojas} selecionadas={form.lojas} onMudar={(l) => setForm({ ...form, lojas: l })} />
           </div>
         )}
