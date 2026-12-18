@@ -74,7 +74,8 @@ public class CmvController {
                 .body(xlsx);
     }
 
-    public record ImportarRequest(List<String> ifoodIds) {
+    /** chaves = os itens escolhidos (nome normalizado, como a prévia devolve). */
+    public record ImportarRequest(List<String> chaves) {
     }
 
     /** Loja nova: itens do cardápio do iFood (unidade principal) para escolher o que importar. Só equipe. */
@@ -88,7 +89,7 @@ public class CmvController {
     public Map<String, Object> importar(@PathVariable long lojaId, @RequestBody ImportarRequest req, HttpServletRequest http) {
         exigirEquipe(http);
         Object u = http.getAttribute("usuarioNome");
-        int n = importacao.importar(lojaId, req.ifoodIds() == null ? List.of() : req.ifoodIds(), u == null ? null : u.toString());
+        int n = importacao.importar(lojaId, req.chaves() == null ? List.of() : req.chaves(), u == null ? null : u.toString());
         return Map.of("criados", n, "loja", service.loja(lojaId));
     }
 
@@ -141,7 +142,8 @@ public class CmvController {
         return Map.of("ok", true);
     }
 
-    public record PrecosRequest(List<Long> itemIds) {
+    /** itemIds vazio = todos com alerta; merchantId vazio = todas as unidades. */
+    public record PrecosRequest(List<Long> itemIds, String merchantId) {
     }
 
     /** Atualiza com o preço atual do iFood os itens pedidos (itemIds vazio/nulo = todos com alerta). */
@@ -150,7 +152,8 @@ public class CmvController {
                                                HttpServletRequest http) {
         exigirLoja(http, lojaId);
         List<Long> ids = req == null || req.itemIds() == null || req.itemIds().isEmpty() ? null : req.itemIds();
-        int n = service.atualizarPrecos(lojaId, ids);
+        String unidade = req == null || req.merchantId() == null || req.merchantId().isBlank() ? null : req.merchantId();
+        int n = service.atualizarPrecos(lojaId, ids, unidade);
         return Map.of("atualizados", n, "loja", service.loja(lojaId));
     }
 
