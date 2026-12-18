@@ -150,7 +150,7 @@ public class CmvService {
 
         List<ItemCmv> vendendo = itens.stream().filter(ItemCmv::comercializado).toList();
         long semCmv = vendendo.stream().filter(x -> x.cmv() == null).count();
-        OffsetDateTime limite = OffsetDateTime.now().minusDays(60);
+        OffsetDateTime limite = OffsetDateTime.now().minusDays(30);
         long antigos = vendendo.stream().filter(x -> x.cmv() != null && x.cmvAtualizadoEm() != null
                 && x.cmvAtualizadoEm().isBefore(limite)).count();
         BigDecimal somaCmv = BigDecimal.ZERO, somaPreco = BigDecimal.ZERO;

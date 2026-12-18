@@ -41,9 +41,32 @@ function paraTexto(v) {
   return v == null ? "" : Number(v).toFixed(2).replace(".", ",");
 }
 
+/** "?" ao lado do título da coluna: explica a coluna ao passar o mouse, focar ou tocar. */
+function Ajuda({ texto, rotulo }) {
+  const [aberto, setAberto] = useState(false);
+  return (
+    <span style={{ position: "relative", display: "inline-block", marginLeft: 4 }}
+          onMouseEnter={() => setAberto(true)} onMouseLeave={() => setAberto(false)}>
+      <button type="button" aria-label={`O que é ${rotulo}?`} aria-expanded={aberto}
+              onClick={(e) => { e.stopPropagation(); setAberto((v) => !v); }}
+              onFocus={() => setAberto(true)} onBlur={() => setAberto(false)}
+              style={{ width: 18, height: 18, borderRadius: "50%", border: `1px solid ${cores.borda}`, background: "transparent",
+                       color: "inherit", fontSize: 11, fontWeight: 700, lineHeight: "16px", padding: 0, cursor: "help" }}>?</button>
+      {aberto && (
+        <span role="tooltip" style={{ position: "absolute", top: 24, right: 0, zIndex: 20, width: 260, padding: "10px 12px",
+                                      background: "var(--rz-card, #fff)", color: "var(--rz-texto, #2A2019)", border: `1px solid ${cores.borda}`,
+                                      borderRadius: 10, boxShadow: "0 6px 20px rgba(0,0,0,0.12)", fontSize: 12.5, fontWeight: 400,
+                                      lineHeight: 1.45, textAlign: "left", whiteSpace: "normal", textTransform: "none" }}>
+          {texto}
+        </span>
+      )}
+    </span>
+  );
+}
+
 function CampoCmv({ item, onSalvar, ocupado }) {
+  // a linha remonta (key com o CMV) quando o valor salvo muda, então o texto começa sempre do CMV atual
   const [texto, setTexto] = useState(paraTexto(item.cmv));
-  useEffect(() => setTexto(paraTexto(item.cmv)), [item.cmv]);
   function salvar() {
     const novo = texto.trim() === "" ? null : lerPreco(texto);
     if (texto.trim() !== "" && (novo == null || Number.isNaN(novo))) {
@@ -320,7 +343,7 @@ export default function CmvPage({ mentorado = false }) {
               ["Itens à venda", r.vendendo, r.naoComercializados ? `+ ${r.naoComercializados} não serão mais vendidos` : ""],
               ["Sem CMV", r.semCmv, r.semCmv ? "preencha para ver a margem" : "todos preenchidos", r.semCmv ? cores.vermelho : undefined],
               ["CMV médio", r.cmvMedio != null ? pct(r.cmvMedio) : "—", "do preço no iFood"],
-              ["CMV sem atualizar há 60+ dias", r.cmvAntigo, "vale revisar"],
+              ["CMV sem atualizar há 30+ dias", r.cmvAntigo, "vale revisar"],
             ].map(([t, v, n, c]) => (
               <div key={t} style={s.card}>
                 <div style={{ ...s.suave, textTransform: "uppercase", fontWeight: 600, fontSize: 12 }}>{t}</div>
@@ -391,8 +414,16 @@ export default function CmvPage({ mentorado = false }) {
                       <th style={{ ...s.th, textAlign: "right" }}>Preço iFood</th>
                       <th style={{ ...s.th, textAlign: "right" }}>CMV (R$)</th>
                       <th style={{ ...s.th, textAlign: "right" }}>CMV %</th>
-                      {dados.percentuaisDefinidos && <th style={{ ...s.th, textAlign: "right" }} title="Lucro estimado com os percentuais da loja">Lucro</th>}
-                      <th style={{ ...s.th, textAlign: "right" }}>CMV atualizado</th>
+                      {dados.percentuaisDefinidos && (
+                        <th style={{ ...s.th, textAlign: "right", whiteSpace: "nowrap" }}>
+                          Lucro
+                          <Ajuda rotulo="Lucro" texto="Lucro estimado de cada venda no iFood: parte do preço no iFood, tira o CMV e os percentuais cadastrados da loja (imposto, taxa do iFood, custo fixo etc.). Só aparece se a loja tiver esses percentuais cadastrados (aba Lojas)." />
+                        </th>
+                      )}
+                      <th style={{ ...s.th, textAlign: "right", whiteSpace: "nowrap" }}>
+                        CMV atualizado
+                        <Ajuda rotulo="CMV atualizado" texto="Data da última mudança no CMV deste item, seja por edição aqui, pela planilha de custos ou no cadastro. Item sem mudança há 30 dias ou mais conta no aviso “CMV sem atualizar há 30+ dias”." />
+                      </th>
                       <th style={{ ...s.th, textAlign: "center" }}>Vendendo</th>
                     </tr>
                   </thead>
@@ -423,7 +454,7 @@ export default function CmvPage({ mentorado = false }) {
                           </div>
                         </td>
                         <td style={{ ...s.td, textAlign: "right" }}>
-                          {i.comercializado ? <CampoCmv item={i} ocupado={ocupado} onSalvar={salvarCmv} /> : (i.cmv != null ? reais(i.cmv) : "—")}
+                          {i.comercializado ? <CampoCmv key={`${i.id}-${i.cmv}`} item={i} ocupado={ocupado} onSalvar={salvarCmv} /> : (i.cmv != null ? reais(i.cmv) : "—")}
                         </td>
                         <td style={{ ...s.td, textAlign: "right", fontWeight: num(i.cmvPercentual) >= 40 ? 700 : 400,
                                      color: num(i.cmvPercentual) >= 40 ? cores.vermelho : undefined }}>{pct(i.cmvPercentual)}</td>
