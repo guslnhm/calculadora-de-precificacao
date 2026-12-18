@@ -15,7 +15,7 @@ const FILTROS = [
   { id: "PRECO", rotulo: "Preço do iFood mudou" },
 ];
 
-const FONTES = { CADASTRO: "cadastro", MANUAL: "edição", PLANILHA: "planilha de custos", IMPORTACAO: "importação" };
+const FONTES = { CADASTRO: "cadastro", MANUAL: "edição do CMV", PLANILHA: "planilha de custos", IMPORTACAO: "importação", PRECO: "preço do iFood atualizado" };
 
 function normalizar(t) {
   return String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -93,15 +93,21 @@ function CampoCmv({ item, onSalvar, ocupado }) {
   );
 }
 
+/** CMV % de uma linha do histórico: o CMV daquele momento ÷ o preço do iFood daquele momento. */
+function pctEpoca(m) {
+  return m.cmv != null && m.preco != null && Number(m.preco) > 0 ? (Number(m.cmv) / Number(m.preco)) * 100 : null;
+}
+
 function Historico({ item, mudancas }) {
   if (!item) {
     return <div style={s.suave}>Clique num item para ver o histórico do CMV.</div>;
   }
+  // barras: um ponto por momento (CMV ou preço que mudou), com o CMV % daquela época embaixo
   const pontos = [...(mudancas || [])].filter((m) => m.cmv != null).reverse().slice(-6);
   const max = Math.max(...pontos.map((m) => Number(m.cmv)), 0.01);
-  const primeiro = pontos.length ? Number(pontos[0].cmv) : null;
-  const ultimo = pontos.length ? Number(pontos[pontos.length - 1].cmv) : null;
-  const subiu = primeiro && ultimo ? ((ultimo - primeiro) / primeiro) * 100 : null;
+  const comPct = pontos.filter((m) => pctEpoca(m) != null);
+  const pctIni = comPct.length ? pctEpoca(comPct[0]) : null;
+  const pctFim = comPct.length ? pctEpoca(comPct[comPct.length - 1]) : null;
   return (
     <div style={{ display: "grid", gap: 14 }}>
       <div>
@@ -122,22 +128,41 @@ function Historico({ item, mudancas }) {
             ))}
           </div>
           <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
-            {pontos.map((m, i) => <span key={i} style={{ flex: 1, textAlign: "center", ...s.suave, fontSize: 12 }}>{data(m.quando)}</span>)}
+            {pontos.map((m, i) => (
+              <span key={i} style={{ flex: 1, textAlign: "center", fontSize: 12, lineHeight: 1.3 }}>
+                <span style={s.suave}>{data(m.quando)}</span><br />
+                <b style={{ color: pctEpoca(m) >= 40 ? cores.vermelho : undefined }}>{pctEpoca(m) != null ? pct(pctEpoca(m)) : "—"}</b>
+              </span>
+            ))}
           </div>
+          <div style={{ ...s.suave, fontSize: 11.5, marginTop: 4 }}>Barras: CMV em R$ · embaixo: CMV % com o preço da época</div>
         </div>
       )}
       <div style={{ display: "grid", gap: 10 }}>
         {(mudancas || []).map((m, i) => {
-          const varia = m.cmv != null && m.anterior != null && Number(m.anterior) > 0
-            ? ((Number(m.cmv) - Number(m.anterior)) / Number(m.anterior)) * 100 : null;
+          const ehPreco = m.fonte === "PRECO";
+          const varia = ehPreco
+            ? (m.preco != null && m.precoAnterior != null && Number(m.precoAnterior) > 0 ? ((Number(m.preco) - Number(m.precoAnterior)) / Number(m.precoAnterior)) * 100 : null)
+            : (m.cmv != null && m.anterior != null && Number(m.anterior) > 0 ? ((Number(m.cmv) - Number(m.anterior)) / Number(m.anterior)) * 100 : null);
+          // CMV subir é ruim (vermelho); preço subir melhora o CMV % (verde)
+          const ruim = varia != null && (ehPreco ? varia < 0 : varia > 0);
+          const p = pctEpoca(m);
           return (
             <div key={i} style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
               <div>
-                <b>{m.cmv != null ? reais(m.cmv) : "sem CMV"}</b> · {data(m.quando)}
+                {ehPreco ? (
+                  <><b>Preço iFood {reais(m.preco)}</b> · {data(m.quando)}</>
+                ) : (
+                  <><b>{m.cmv != null ? reais(m.cmv) : "sem CMV"}</b> · {data(m.quando)}</>
+                )}
+                <div style={{ fontSize: 12.5 }}>
+                  {p != null ? <>CMV {pct(p)} do preço{!ehPreco && m.preco != null ? ` (R$ ${paraTexto(m.preco)})` : ""}</> : <span style={s.suave}>sem preço nessa época</span>}
+                  {ehPreco && m.precoAnterior != null && <span style={s.suave}> · era {reais(m.precoAnterior)}</span>}
+                </div>
                 <div style={{ ...s.suave, fontSize: 12 }}>{FONTES[m.fonte] || m.fonte}{m.usuario ? ` · por ${m.usuario}` : ""}</div>
               </div>
               {varia != null && Math.abs(varia) >= 0.05 && (
-                <span style={{ ...pilula(varia > 0 ? cores.vermelho : cores.verde), alignSelf: "center" }}>
+                <span style={{ ...pilula(ruim ? cores.vermelho : cores.verde), alignSelf: "center" }}>
                   {varia > 0 ? "▲" : "▼"} {pct(Math.abs(varia))}
                 </span>
               )}
@@ -145,9 +170,10 @@ function Historico({ item, mudancas }) {
           );
         })}
       </div>
-      {subiu != null && subiu >= 5 && item.precoIfood != null && (
-        <div style={{ background: "rgba(244,184,63,0.18)", borderRadius: 12, padding: 12, fontSize: 13 }}>
-          O CMV subiu {pct(subiu, 0)} desde {data(pontos[0].quando)}. Hoje ele é {pct(item.cmvPercentual)} do preço no iFood.
+      {pctIni != null && pctFim != null && Math.abs(pctFim - pctIni) >= 1 && (
+        <div style={{ background: pctFim > pctIni ? "rgba(244,184,63,0.18)" : "rgba(30,113,72,0.10)", borderRadius: 12, padding: 12, fontSize: 13 }}>
+          O CMV foi de {pct(pctIni)} para {pct(pctFim)} do preço desde {data(comPct[0].quando)}
+          {pctFim > pctIni ? ": o custo subiu mais que o preço." : ": a margem melhorou."}
         </div>
       )}
     </div>

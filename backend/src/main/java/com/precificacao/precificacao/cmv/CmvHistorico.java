@@ -24,7 +24,14 @@ public class CmvHistorico {
         this.jdbc = jdbc;
     }
 
-    public record Mudanca(BigDecimal cmv, BigDecimal anterior, String fonte, String usuario, OffsetDateTime quando) {
+    public static final String PRECO = "PRECO";
+
+    /**
+     * @param preco         preço do iFood na calculadora naquele momento (CMV % da época = cmv ÷ preco)
+     * @param precoAnterior só nas linhas PRECO: o preço antes da mudança
+     */
+    public record Mudanca(BigDecimal cmv, BigDecimal anterior, String fonte, String usuario, OffsetDateTime quando,
+                          BigDecimal preco, BigDecimal precoAnterior) {
     }
 
     /** Registra se o CMV mudou (mesmo valor não vira linha). */
@@ -37,16 +44,26 @@ public class CmvHistorico {
         if (novo != null && anterior != null && novo.compareTo(anterior) == 0) {
             return;
         }
-        jdbc.update("INSERT INTO item_cmv_historico (item_id, cmv, anterior, fonte, usuario) VALUES (?,?,?,?,?)",
-                itemId, novo, anterior, fonte, usuarioAtual());
+        jdbc.update("""
+                INSERT INTO item_cmv_historico (item_id, cmv, anterior, fonte, usuario, preco)
+                VALUES (?, ?, ?, ?, ?, (SELECT preco_venda_atual_ifood FROM itens WHERE id = ?))""",
+                itemId, novo, anterior, fonte, usuarioAtual(), itemId);
+    }
+
+    /** Quem está mudando o preço nesta transação: o gatilho do banco grava no histórico (linha PRECO). */
+    public void marcarUsuarioDaTransacao() {
+        String u = usuarioAtual();
+        if (u != null) {
+            jdbc.queryForObject("SELECT set_config('app.usuario', ?, true)", String.class, u);
+        }
     }
 
     public List<Mudanca> doItem(long itemId) {
         return jdbc.query("""
-                SELECT cmv, anterior, fonte, usuario, criado_em FROM item_cmv_historico
+                SELECT cmv, anterior, fonte, usuario, criado_em, preco, preco_anterior FROM item_cmv_historico
                 WHERE item_id = ? ORDER BY criado_em DESC, id DESC""",
                 (rs, i) -> new Mudanca(rs.getBigDecimal(1), rs.getBigDecimal(2), rs.getString(3), rs.getString(4),
-                        rs.getObject(5, OffsetDateTime.class)), itemId);
+                        rs.getObject(5, OffsetDateTime.class), rs.getBigDecimal(6), rs.getBigDecimal(7)), itemId);
     }
 
     /** Nome de quem está logado nesta requisição (null fora de uma requisição). */

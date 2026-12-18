@@ -177,6 +177,7 @@ public class CmvService {
      */
     @Transactional
     public int atualizarPrecos(long lojaId, Collection<Long> itemIds) {
+        historico.marcarUsuarioDaTransacao();   // a linha de preço no histórico sai com o nome de quem atualizou
         int n = 0;
         for (ItemCmv i : loja(lojaId).itens()) {
             if (i.alertaPreco() == null || !i.comercializado() || (itemIds != null && !itemIds.contains(i.id()))) {
