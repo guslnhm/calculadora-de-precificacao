@@ -94,6 +94,46 @@ function CampoCmv({ item, onSalvar, ocupado }) {
   );
 }
 
+/** Preço, CMV % e lucro do item numa unidade; alerta + Atualizar quando o iFood está com outro preço. */
+function CelulaUnidade({ up, mostrarLucro, ocupado, onAtualizar, compacta = false }) {
+  if (!up.vende && up.preco == null) {
+    return <span style={{ ...s.suave, fontSize: 12.5 }}>não vende aqui</span>;
+  }
+  const p = num(up.cmvPercentual);
+  return (
+    <div style={{ display: "flex", flexDirection: "column", alignItems: compacta ? "flex-start" : "flex-end", gap: 2 }}>
+      <span style={{ fontWeight: 600 }}>{up.preco != null ? reais(up.preco) : <span style={s.suave}>sem preço</span>}</span>
+      {(p != null || (mostrarLucro && up.lucroPercentual != null)) && (
+        <span style={{ fontSize: 12, whiteSpace: "nowrap" }}>
+          {p != null && <span style={{ color: p >= 40 ? cores.vermelho : undefined, fontWeight: p >= 40 ? 700 : 400 }}>CMV {pct(p)}</span>}
+          {mostrarLucro && up.lucroPercentual != null && (
+            <span style={{ color: num(up.lucroPercentual) < 0 ? cores.vermelho : cores.textoSuave }}> · lucro {pct(up.lucroPercentual)}</span>
+          )}
+        </span>
+      )}
+      {!up.vende && <span style={{ ...s.suave, fontSize: 11.5 }}>saiu do cardápio daqui</span>}
+      {up.alerta && (
+        <>
+          <span style={{ fontSize: 12, fontWeight: 700, color: cores.vermelho, whiteSpace: "nowrap" }}>iFood agora: {reais(up.precoAgora)}</span>
+          <button type="button" style={{ ...s.botaoSec, padding: "2px 10px", minHeight: 0, fontSize: 12 }} disabled={ocupado}
+                  onClick={(e) => { e.stopPropagation(); onAtualizar(); }}>Atualizar</button>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Etiqueta de onde o item é vendido, quando não é em todas as unidades. */
+function OndeVende({ item, total }) {
+  if (total < 2 || item.vendidoEm === 0 || item.vendidoEm === total) return null;
+  const onde = item.unidades.filter((u) => u.vende).map((u) => u.apelido);
+  return (
+    <span style={{ ...pilula(cores.azul), marginLeft: 6 }} title={`Vendido em: ${onde.join(", ")}`}>
+      {item.vendidoEm === 1 ? `só ${onde[0]}` : `em ${item.vendidoEm} de ${total}`}
+    </span>
+  );
+}
+
 /** CMV % de uma linha do histórico: o CMV daquele momento ÷ o preço do iFood daquele momento. */
 function pctEpoca(m) {
   return m.cmv != null && m.preco != null && Number(m.preco) > 0 ? (Number(m.cmv) / Number(m.preco)) * 100 : null;
@@ -114,7 +154,20 @@ function Historico({ item, mudancas }) {
       <div>
         <div style={{ ...s.suave, textTransform: "uppercase", fontWeight: 600, fontSize: 12 }}>Histórico de CMV</div>
         <div style={{ fontWeight: 800, fontSize: 18, marginTop: 4 }}>{item.nome}</div>
-        <div style={s.suave}>Preço no iFood: {item.precoIfood != null ? reais(item.precoIfood) : "não informado"}</div>
+        {item.unidades && item.unidades.length > 1 ? (
+          <div style={{ display: "grid", gap: 2, marginTop: 4 }}>
+            {item.unidades.filter((u) => u.preco != null || u.vende).map((u) => (
+              <div key={u.merchantId} style={{ ...s.suave, fontSize: 13 }}>
+                {u.apelido}: {u.preco != null ? reais(u.preco) : "sem preço"}{u.cmvPercentual != null ? ` · CMV ${pct(u.cmvPercentual)}` : ""}
+              </div>
+            ))}
+            <div style={{ ...s.suave, fontSize: 11.5, marginTop: 2 }}>
+              O CMV % do histórico usa o preço da {item.unidades.find((u) => u.principal)?.apelido || "unidade principal"} (principal).
+            </div>
+          </div>
+        ) : (
+          <div style={s.suave}>Preço no iFood: {item.precoIfood != null ? reais(item.precoIfood) : "não informado"}</div>
+        )}
       </div>
       {mudancas == null && <div style={s.suave}>Carregando…</div>}
       {pontos.length > 0 && (
@@ -217,6 +270,7 @@ export default function CmvPage({ mentorado = false }) {
   const [filtro, setFiltro] = useState("VENDENDO");
   const [busca, setBusca] = useState("");
   const [selecionado, setSelecionado] = useState(null);
+  const [abertos, setAbertos] = useState({});
   const [historico, setHistorico] = useState(null);
   const [novo, setNovo] = useState(false);
   const [planilha, setPlanilha] = useState(false);
@@ -280,11 +334,11 @@ export default function CmvPage({ mentorado = false }) {
     }
   }
 
-  async function atualizarPrecos(ids) {
+  async function atualizarPrecos(ids, merchantId) {
     setOcupado(true);
     setErro("");
     try {
-      const x = await cmvApi.atualizarPrecos(lojaId, ids);
+      const x = await cmvApi.atualizarPrecos(lojaId, ids, merchantId);
       setDados(x.loja);
       setAviso(x.atualizados === 1 ? "1 preço atualizado com o do iFood." : `${x.atualizados} preços atualizados com os do iFood.`);
     } catch (e) {
@@ -324,6 +378,10 @@ export default function CmvPage({ mentorado = false }) {
   const itemSel = dados?.itens.find((i) => i.id === selecionado) || null;
   const r = dados?.resumo || {};
   const alertas = (r.precoMudou || 0) + (r.precoNovo || 0);
+  // loja com várias unidades: até 3, uma coluna de preço por unidade; mais que isso, uma coluna com a faixa
+  const unidadesLoja = dados?.unidades || [];
+  const multi = unidadesLoja.length > 1;
+  const colunasUnidade = multi && unidadesLoja.length <= 3;
   const contagem = { VENDENDO: r.vendendo, SEM_CMV: r.semCmv, PARADOS: r.naoComercializados, PRECO: alertas };
 
   return (
@@ -389,10 +447,15 @@ export default function CmvPage({ mentorado = false }) {
                           padding: "14px 18px", display: "flex", flexWrap: "wrap", gap: 12, alignItems: "center", justifyContent: "space-between" }}>
               <div>
                 <div style={{ fontWeight: 800, fontSize: 16 }}>
-                  {r.precoMudou > 0 && `${r.precoMudou} ${r.precoMudou === 1 ? "item mudou" : "itens mudaram"} de preço no iFood`}
+                  {r.precoMudou > 0 && `${r.precoMudou} ${r.precoMudou === 1 ? "preço mudou" : "preços mudaram"} no iFood`}
                   {r.precoMudou > 0 && r.precoNovo > 0 && " · "}
                   {r.precoNovo > 0 && `${r.precoNovo} ${r.precoNovo === 1 ? "item sem preço" : "itens sem preço"} aqui, com preço no iFood`}
                 </div>
+                {multi && r.alertasPorUnidade && Object.keys(r.alertasPorUnidade).length > 0 && (
+                  <div style={{ fontSize: 13, marginTop: 2 }}>
+                    {Object.entries(r.alertasPorUnidade).map(([u, n]) => `${n} na ${u}`).join(" · ")}
+                  </div>
+                )}
                 <div style={{ ...s.suave, marginTop: 2 }}>
                   A calculadora só troca o preço quando você manda atualizar. Até lá, CMV % e lucro usam o preço antigo.
                   {dados.cardapioLidoEm && ` Cardápio do iFood lido em ${new Date(dados.cardapioLidoEm).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}.`}
@@ -438,13 +501,28 @@ export default function CmvPage({ mentorado = false }) {
                   <thead>
                     <tr>
                       <th style={s.th}>Item</th>
-                      <th style={{ ...s.th, textAlign: "right" }}>Preço iFood</th>
-                      <th style={{ ...s.th, textAlign: "right" }}>CMV (R$)</th>
-                      <th style={{ ...s.th, textAlign: "right" }}>CMV %</th>
-                      {dados.percentuaisDefinidos && (
+                      {!multi && <th style={{ ...s.th, textAlign: "right" }}>Preço iFood</th>}
+                      <th style={{ ...s.th, textAlign: "right", whiteSpace: "nowrap" }}>
+                        CMV (R$)
+                        {multi && <Ajuda rotulo="CMV" texto="O custo é da loja: um CMV só, que vale para todas as unidades. O preço e o CMV % são de cada unidade." />}
+                      </th>
+                      {!multi && <th style={{ ...s.th, textAlign: "right" }}>CMV %</th>}
+                      {!multi && dados.percentuaisDefinidos && (
                         <th style={{ ...s.th, textAlign: "right", whiteSpace: "nowrap" }}>
                           Lucro
                           <Ajuda rotulo="Lucro" texto="Lucro estimado de cada venda no iFood: parte do preço no iFood, tira o CMV e os percentuais cadastrados da loja (imposto, taxa do iFood, custo fixo etc.). Só aparece se a loja tiver esses percentuais cadastrados (aba Lojas)." />
+                        </th>
+                      )}
+                      {colunasUnidade && unidadesLoja.map((u) => (
+                        <th key={u.merchantId} style={{ ...s.th, textAlign: "right", whiteSpace: "nowrap" }} title={u.nome}>
+                          {u.apelido}
+                          {u.principal && <span style={{ ...pilula(cores.azul), marginLeft: 6, textTransform: "none" }}>principal</span>}
+                        </th>
+                      ))}
+                      {multi && !colunasUnidade && (
+                        <th style={{ ...s.th, textAlign: "right", whiteSpace: "nowrap" }}>
+                          Preço iFood
+                          <Ajuda rotulo="Preço iFood" texto={`Preço da unidade principal e a faixa entre as ${unidadesLoja.length} unidades. Clique em “ver unidades” para ver o preço, o CMV % e o lucro de cada uma.`} />
                         </th>
                       )}
                       <th style={{ ...s.th, textAlign: "right", whiteSpace: "nowrap" }}>
@@ -455,50 +533,95 @@ export default function CmvPage({ mentorado = false }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {itens.map((i) => (
-                      <tr key={i.id} onClick={() => setSelecionado(i.id)}
-                          style={{ cursor: "pointer", background: selecionado === i.id ? "rgba(80,154,209,0.12)" : undefined,
-                                   color: i.comercializado ? undefined : cores.cinza }}>
-                        <td style={s.td}>
-                          <span style={{ fontWeight: 600, textDecoration: i.comercializado ? "none" : "line-through" }}>{i.nome}</span>{" "}
-                          <span style={pilula(i.doIfood ? cores.laranja : cores.cinza)}>{i.doIfood ? "iFood" : "manual"}</span>
-                        </td>
-                        <td style={{ ...s.td, textAlign: "right", whiteSpace: "nowrap" }}>
-                          <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 3 }}>
-                            <span>{i.precoIfood != null ? reais(i.precoIfood) : <span style={s.suave}>—</span>}</span>
-                            {i.alertaPreco && i.comercializado && (
-                              <>
-                                <span style={{ fontSize: 12, fontWeight: 700, color: cores.vermelho }}>iFood agora: {reais(i.precoIfoodAgora)}</span>
-                                <button type="button" style={{ ...s.botaoSec, padding: "2px 10px", minHeight: 0, fontSize: 12 }} disabled={ocupado}
-                                        onClick={(e) => { e.stopPropagation(); atualizarPrecos([i.id]); }}>Atualizar</button>
-                              </>
-                            )}
-                            {i.outrasUnidades?.length > 0 && (
-                              <span style={{ fontSize: 12, ...s.suave }} title={i.outrasUnidades.map((o) => `${o.nome}: ${reais(o.preco)}`).join("\n")}>
-                                preço diferente em {i.outrasUnidades.length} {i.outrasUnidades.length === 1 ? "unidade" : "unidades"}
-                              </span>
-                            )}
-                          </div>
-                        </td>
-                        <td style={{ ...s.td, textAlign: "right" }}>
-                          {i.comercializado ? <CampoCmv key={`${i.id}-${i.cmv}`} item={i} ocupado={ocupado} onSalvar={salvarCmv} /> : (i.cmv != null ? reais(i.cmv) : "—")}
-                        </td>
-                        <td style={{ ...s.td, textAlign: "right", fontWeight: num(i.cmvPercentual) >= 40 ? 700 : 400,
-                                     color: num(i.cmvPercentual) >= 40 ? cores.vermelho : undefined }}>{pct(i.cmvPercentual)}</td>
-                        {dados.percentuaisDefinidos && (
-                          <td style={{ ...s.td, textAlign: "right", color: num(i.lucroPercentual) < 0 ? cores.vermelho : undefined }}>{pct(i.lucroPercentual)}</td>
-                        )}
-                        <td style={{ ...s.td, textAlign: "right", whiteSpace: "nowrap" }}>{i.cmv != null ? data(i.cmvAtualizadoEm) : "—"}</td>
-                        <td style={{ ...s.td, textAlign: "center" }}>
-                          <input type="checkbox" checked={i.comercializado} disabled={ocupado}
-                                 aria-label={`${i.nome} à venda`}
-                                 onClick={(e) => e.stopPropagation()}
-                                 onChange={(e) => marcarVendendo(i, e.target.checked)} />
-                        </td>
-                      </tr>
-                    ))}
+                    {itens.map((i) => {
+                      const ativa = selecionado === i.id;
+                      const precosRede = (i.unidades || []).filter((u) => u.preco != null).map((u) => Number(u.preco));
+                      const alertasItem = (i.unidades || []).filter((u) => u.alerta).length;
+                      const linha = (
+                        <tr key={i.id} onClick={() => setSelecionado(i.id)}
+                            style={{ cursor: "pointer", background: ativa ? "rgba(80,154,209,0.12)" : undefined,
+                                     color: i.comercializado ? undefined : cores.cinza }}>
+                          <td style={s.td}>
+                            <span style={{ fontWeight: 600, textDecoration: i.comercializado ? "none" : "line-through" }}>{i.nome}</span>{" "}
+                            <span style={pilula(i.doIfood ? cores.laranja : cores.cinza)}>{i.doIfood ? "iFood" : "manual"}</span>
+                            <OndeVende item={i} total={unidadesLoja.length} />
+                          </td>
+                          {!multi && (
+                            <td style={{ ...s.td, textAlign: "right", whiteSpace: "nowrap" }}>
+                              {i.unidades?.length === 1
+                                ? <CelulaUnidade up={{ ...i.unidades[0], cmvPercentual: null, lucroPercentual: null }} mostrarLucro={false} ocupado={ocupado}
+                                                 onAtualizar={() => atualizarPrecos([i.id], i.unidades[0].merchantId)} />
+                                : (i.precoIfood != null ? reais(i.precoIfood) : <span style={s.suave}>—</span>)}
+                            </td>
+                          )}
+                          <td style={{ ...s.td, textAlign: "right" }}>
+                            {i.comercializado ? <CampoCmv key={`${i.id}-${i.cmv}`} item={i} ocupado={ocupado} onSalvar={salvarCmv} /> : (i.cmv != null ? reais(i.cmv) : "—")}
+                          </td>
+                          {!multi && (
+                            <td style={{ ...s.td, textAlign: "right", fontWeight: num(i.cmvPercentual) >= 40 ? 700 : 400,
+                                         color: num(i.cmvPercentual) >= 40 ? cores.vermelho : undefined }}>{pct(i.cmvPercentual)}</td>
+                          )}
+                          {!multi && dados.percentuaisDefinidos && (
+                            <td style={{ ...s.td, textAlign: "right", color: num(i.lucroPercentual) < 0 ? cores.vermelho : undefined }}>{pct(i.lucroPercentual)}</td>
+                          )}
+                          {colunasUnidade && i.unidades.map((up) => (
+                            <td key={up.merchantId} style={{ ...s.td, textAlign: "right" }}>
+                              <CelulaUnidade up={up} mostrarLucro={dados.percentuaisDefinidos} ocupado={ocupado}
+                                             onAtualizar={() => atualizarPrecos([i.id], up.merchantId)} />
+                            </td>
+                          ))}
+                          {multi && !colunasUnidade && (
+                            <td style={{ ...s.td, textAlign: "right" }}>
+                              <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 2 }}>
+                                <span style={{ fontWeight: 600 }}>{i.precoIfood != null ? reais(i.precoIfood) : <span style={s.suave}>—</span>}</span>
+                                {precosRede.length > 1 && Math.min(...precosRede) !== Math.max(...precosRede) && (
+                                  <span style={{ ...s.suave, fontSize: 12, whiteSpace: "nowrap" }}>
+                                    {reais(Math.min(...precosRede))} a {reais(Math.max(...precosRede))}
+                                  </span>
+                                )}
+                                {alertasItem > 0 && (
+                                  <span style={{ fontSize: 12, fontWeight: 700, color: cores.vermelho, whiteSpace: "nowrap" }}>
+                                    preço novo em {alertasItem} {alertasItem === 1 ? "unidade" : "unidades"}
+                                  </span>
+                                )}
+                                <button type="button" onClick={(e) => { e.stopPropagation(); setAbertos((a) => ({ ...a, [i.id]: !a[i.id] })); }}
+                                        style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: cores.destaque, fontWeight: 600, fontSize: 12.5 }}>
+                                  {abertos[i.id] ? "fechar" : "ver unidades"}
+                                </button>
+                              </div>
+                            </td>
+                          )}
+                          <td style={{ ...s.td, textAlign: "right", whiteSpace: "nowrap" }}>{i.cmv != null ? data(i.cmvAtualizadoEm) : "—"}</td>
+                          <td style={{ ...s.td, textAlign: "center" }}>
+                            <input type="checkbox" checked={i.comercializado} disabled={ocupado}
+                                   aria-label={`${i.nome} à venda`}
+                                   onClick={(e) => e.stopPropagation()}
+                                   onChange={(e) => marcarVendendo(i, e.target.checked)} />
+                          </td>
+                        </tr>
+                      );
+                      if (!(multi && !colunasUnidade && abertos[i.id])) return linha;
+                      return [
+                        linha,
+                        <tr key={`${i.id}-unidades`} style={{ background: "rgba(80,154,209,0.05)" }}>
+                          <td colSpan={9} style={{ ...s.td, paddingTop: 12, paddingBottom: 14 }}>
+                            <div style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fill, minmax(170px, 1fr))" }}>
+                              {i.unidades.map((up) => (
+                                <div key={up.merchantId} style={{ border: `1px solid ${cores.borda}`, borderRadius: 10, padding: "8px 10px", background: cores.card }}>
+                                  <div style={{ fontSize: 12.5, fontWeight: 700, marginBottom: 4 }}>
+                                    {up.apelido}{up.principal && <span style={{ ...pilula(cores.azul), marginLeft: 6 }}>principal</span>}
+                                  </div>
+                                  <CelulaUnidade up={up} compacta mostrarLucro={dados.percentuaisDefinidos} ocupado={ocupado}
+                                                 onAtualizar={() => atualizarPrecos([i.id], up.merchantId)} />
+                                </div>
+                              ))}
+                            </div>
+                          </td>
+                        </tr>,
+                      ];
+                    })}
                     {itens.length === 0 && (
-                      <tr><td colSpan={7} style={{ ...s.td, ...s.vazio }}>Nenhum item neste filtro.</td></tr>
+                      <tr><td colSpan={9} style={{ ...s.td, ...s.vazio }}>Nenhum item neste filtro.</td></tr>
                     )}
                   </tbody>
                 </table>

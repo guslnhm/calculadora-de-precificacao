@@ -524,7 +524,7 @@ export const cmvApi = {
   comercializado: (itemId, valor) => requisicao("PUT", `/cmv/itens/${itemId}/comercializado`, { valor }),
   historico: (itemId) => requisicao("GET", `/cmv/itens/${itemId}/historico`),
   cardapioIfood: (lojaId) => requisicao("GET", `/cmv/lojas/${lojaId}/cardapio-ifood`),
-  importarIfood: (lojaId, ifoodIds) => requisicao("POST", `/cmv/lojas/${lojaId}/importar-ifood`, { ifoodIds }),
+  importarIfood: (lojaId, chaves) => requisicao("POST", `/cmv/lojas/${lojaId}/importar-ifood`, { chaves }),
   lerPlanilha: async (lojaId, arquivo) => {
     const formData = new FormData();
     formData.append("arquivo", arquivo);
@@ -552,7 +552,8 @@ export const cmvApi = {
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   },
-  atualizarPrecos: (lojaId, itemIds) => requisicao("POST", `/cmv/lojas/${lojaId}/atualizar-precos`, { itemIds: itemIds || [] }),
+  atualizarPrecos: (lojaId, itemIds, merchantId) =>
+    requisicao("POST", `/cmv/lojas/${lojaId}/atualizar-precos`, { itemIds: itemIds || [], merchantId: merchantId || null }),
 };
 
 // Lojas da calculadora ligadas às unidades do iFood
