@@ -18,6 +18,9 @@ export const cor = {
 /** Cor das marcas verticais nos gráficos (alteração de cardápio): neutra, para não confundir com as séries. */
 export const COR_MARCA = cor.texto;
 
+/** Cor dos ajustes no cardápio (marcas menores): roxo, longe das cores das séries (azul, laranja, marrom). */
+export const COR_AJUSTE = "#7B5EA7";
+
 const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 const brl0 = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
 const num = new Intl.NumberFormat("pt-BR");

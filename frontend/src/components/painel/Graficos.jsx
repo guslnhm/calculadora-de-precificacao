@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { COR_MARCA, cor } from "./fmt";
+import { COR_AJUSTE, COR_MARCA, cor } from "./fmt";
 
 // Gráficos do painel em SVG puro (sem biblioteca): linha com cruz de leitura, barras e mapa de calor.
 // Regras: um eixo só, linhas de 2px, grade discreta, tooltip ao passar o mouse, legenda quando há 2 séries.
@@ -51,10 +51,19 @@ function Tooltip({ x, y, largura, linhas }) {
       }}
     >
       {linhas.map((l, i) => (
-        <div key={i} style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: i === 0 ? 700 : 400, marginTop: i ? 3 : 0 }}>
-          {l.cor && <span style={{ width: 10, height: 2, background: l.cor, display: "inline-block" }} />}
-          <span style={{ color: i === 0 ? cor.texto : cor.textoSuave }}>{l.rotulo}</span>
-          {l.valor !== undefined && <span style={{ marginLeft: "auto", paddingLeft: 10, fontWeight: 600 }}>{l.valor}</span>}
+        <div key={i} style={{ marginTop: i ? 3 : 0 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: i === 0 ? 700 : 400 }}>
+            {l.cor && <span style={{ width: 10, height: l.marca ? 10 : 2, borderRadius: l.marca === "alteracao" ? 5 : 1,
+                                     transform: l.marca === "ajuste" ? "rotate(45deg) scale(0.8)" : undefined,
+                                     background: l.cor, display: "inline-block", flex: "none" }} />}
+            <span style={{ color: i === 0 || l.marca ? cor.texto : cor.textoSuave, fontWeight: l.marca ? 600 : undefined }}>{l.rotulo}</span>
+            {l.valor !== undefined && <span style={{ marginLeft: "auto", paddingLeft: 10, fontWeight: 600 }}>{l.valor}</span>}
+          </div>
+          {l.texto && (
+            <div style={{ whiteSpace: "normal", width: 260, maxWidth: "70vw", color: cor.texto, paddingLeft: 16, marginTop: 1, lineHeight: 1.35 }}>
+              {l.texto}
+            </div>
+          )}
         </div>
       ))}
     </div>
@@ -80,7 +89,9 @@ export function Legenda({ series }) {
  * O último ponto de cada série leva rótulo direto.
  */
 /**
- * Linhas. marcas: [{ indice, rotulo }] = pontos verticais (ex.: alteração de cardápio).
+ * Linhas. marcas: [{ indice, rotulo, tipo?, texto? }] = marcas verticais no período `indice`:
+ * tipo "alteracao" (padrão: linha tracejada e bolinha no topo) ou "ajuste" (linha pontilhada roxa e losango embaixo,
+ * vários por período; `texto` é a descrição mostrada no tooltip).
  * extras(i): linhas a mais no tooltip do período i (ex.: taxa de repasse).
  */
 export function GraficoLinha({ series, rotulos, formato, altura = 200, marcas = [], extras }) {
@@ -122,7 +133,22 @@ export function GraficoLinha({ series, rotulos, formato, altura = 200, marcas = 
           ) : null
         )}
         {foco !== null && <line x1={x(foco)} x2={x(foco)} y1={m.t} y2={m.t + h} stroke={cor.textoSuave} strokeDasharray="3 3" />}
-        {marcas.map((mc) => (
+        {[...new Set(marcas.filter((mc) => mc.tipo === "ajuste").map((mc) => mc.indice))].map((indice) => {
+          const qtd = marcas.filter((mc) => mc.tipo === "ajuste" && mc.indice === indice).length;
+          const cx = x(indice);
+          const cy = m.t + h - 1;
+          return (
+            <g key={`a${indice}`}>
+              <line x1={cx} x2={cx} y1={m.t + 8} y2={cy} stroke={COR_AJUSTE} strokeWidth={1.5} strokeDasharray="1.5 3" strokeLinecap="round" />
+              <rect x={cx - 5} y={cy - 5} width={10} height={10} transform={`rotate(45 ${cx} ${cy})`} fill={COR_AJUSTE}
+                    stroke="var(--rz-card)" strokeWidth={2} />
+              {qtd > 1 && (
+                <text x={cx + 9} y={cy - 4} fontSize={10} fontWeight={700} fill={COR_AJUSTE}>{qtd}</text>
+              )}
+            </g>
+          );
+        })}
+        {marcas.filter((mc) => mc.tipo !== "ajuste").map((mc) => (
           <g key={`m${mc.indice}`}>
             <line x1={x(mc.indice)} x2={x(mc.indice)} y1={m.t} y2={m.t + h} stroke={COR_MARCA} strokeWidth={1.5} strokeDasharray="4 3" />
             <circle cx={x(mc.indice)} cy={m.t} r={5} fill={COR_MARCA} stroke="var(--rz-card)" strokeWidth={2}>
@@ -165,7 +191,10 @@ export function GraficoLinha({ series, rotulos, formato, altura = 200, marcas = 
             { rotulo: rotulos[foco] },
             ...series.map((s) => ({ rotulo: s.nome, cor: s.cor, valor: s.valores[foco] == null ? "—" : formato(s.valores[foco]) })),
             ...(extras ? extras(foco) : []),
-            ...marcas.filter((mc) => mc.indice === foco).map((mc) => ({ rotulo: mc.rotulo, cor: COR_MARCA, valor: "●" })),
+            ...marcas.filter((mc) => mc.indice === foco && mc.tipo !== "ajuste")
+              .map((mc) => ({ rotulo: mc.rotulo, cor: COR_MARCA, marca: "alteracao", texto: mc.texto })),
+            ...marcas.filter((mc) => mc.indice === foco && mc.tipo === "ajuste")
+              .map((mc) => ({ rotulo: mc.rotulo, cor: COR_AJUSTE, marca: "ajuste", texto: mc.texto })),
           ]}
         />
       )}
