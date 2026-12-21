@@ -2,10 +2,12 @@ import { useEffect, useState } from "react";
 import { painelApi } from "../../services/api";
 import { dataHora } from "../monitor/ui";
 import { Cartao, Selo } from "./Carteira";
-import { COR_MARCA, botao, caixa, campo, cor, corPlataforma, dataCurta, inteiro, minutos, nomePlataforma, percentual, reais, reaisCurto,
+import { botao, caixa, campo, cor, corPlataforma, dataCurta, inteiro, minutos, nomePlataforma, percentual, reais, reaisCurto,
   rotuloPeriodo, seloPlataforma, variacao } from "./fmt";
 import { GraficoBarras, GraficoLinha, MapaCalor } from "./Graficos";
 import { SuperLoja } from "./SeloSuper";
+import { BlocoAjustes, LegendaMarcas } from "./AjustesCardapio";
+import { marcasDeAjustes, useAjustes } from "./ajustes";
 
 const META_PRONTO = 0.85;
 const META_CONVERSAO = 0.15;
@@ -407,6 +409,10 @@ function PorPlataforma({ porPlataforma }) {
 
 export default function BoletimLoja({ dados, onAtualizar, somenteLeitura = false, titulo, lojasSomadas }) {
   const [verLojas, setVerLojas] = useState(false);
+  const serieH = dados?.serie || [];
+  const deAjustes = serieH[0]?.periodo?.inicio;
+  const ateAjustes = serieH[serieH.length - 1]?.periodo?.fim;
+  const [ajustes, recarregarAjustes] = useAjustes(dados?.chave, deAjustes, ateAjustes, !somenteLeitura);
   if (!dados) return null;
   const a = dados.atual || {};
   const v = dados.variacao || {};
@@ -416,6 +422,9 @@ export default function BoletimLoja({ dados, onAtualizar, somenteLeitura = false
   const marcasCardapio = serie
     .map((s, i) => (s.alteracaoCardapio ? { indice: i, rotulo: "Alteração de cardápio" } : null))
     .filter(Boolean);
+  // ajustes no cardápio (só equipe): marcas menores, várias por período, com a descrição no tooltip
+  const marcasAjuste = marcasDeAjustes(serie, ajustes);
+  const marcas = [...marcasCardapio, ...marcasAjuste];
   const conversaoBoa = a.conversao != null && a.conversao >= META_CONVERSAO;
   // % de conclusão (iFood): pedidos concluídos marcados como pronto ÷ concluídos; o último ponto da série é o período
   const prontoAtual = serie.length ? serie[serie.length - 1].pronto : null;
@@ -527,39 +536,38 @@ export default function BoletimLoja({ dados, onAtualizar, somenteLeitura = false
         </Bloco>
       )}
 
+      {!somenteLeitura && dados.periodo?.inicio && (
+        <BlocoAjustes key={`aj-${dados.chave}`} chave={dados.chave} periodo={dados.periodo} de={deAjustes}
+                      ajustes={ajustes} onMudou={recarregarAjustes} podeLancar={!grupo} />
+      )}
+      <LegendaMarcas alteracoes={marcasCardapio.length > 0} ajustes={marcasAjuste.length > 0} />
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(380px, 100%), 1fr))", gap: 16 }}>
         <Bloco titulo="Faturamento" subtitulo={`últimos ${serie.length} períodos`}
                direita={<span style={{ fontSize: 12, color: cor.textoSuave }}>média {reaisCurto(rec.mediaFaturamento)} · recorde {reaisCurto(rec.recordeFaturamento)}</span>}>
           <GraficoLinha rotulos={rotulos} formato={(n, eixo) => (eixo ? reaisCurto(n) : reais(n, true))}
                         series={seriesFat}
-                        marcas={marcasCardapio}
+                        marcas={marcas}
                         extras={(i) => {
                           const t = serie[i]?.metricas?.taxaRepasse;
                           return t == null ? [] : [{ rotulo: "Taxa de repasse", valor: percentual(t) }];
                         }} />
-          {marcasCardapio.length > 0 && (
-            <div style={{ fontSize: 12, color: cor.textoSuave, marginTop: 6, display: "flex", alignItems: "center", gap: 6 }}>
-              <span style={{ display: "inline-block", width: 10, height: 10, borderRadius: 5, background: COR_MARCA }} />
-              Alteração de cardápio feita pela consultoria
-            </div>
-          )}
         </Bloco>
         <Bloco titulo="Pedidos e novos clientes" subtitulo={`média ${inteiro(rec.mediaPedidos)} · recorde ${inteiro(rec.recordePedidos)} pedidos`}>
-          <GraficoLinha rotulos={rotulos} formato={(n) => inteiro(n)}
+          <GraficoLinha rotulos={rotulos} formato={(n) => inteiro(n)} marcas={marcas}
                         series={[{ nome: "Pedidos", cor: cor.serie1, valores: val("pedidos") }, { nome: "Novos clientes", cor: cor.serie2, valores: val("novosClientes") }]} />
         </Bloco>
         <Bloco titulo="Conversão" subtitulo="meta mínima 15%">
-          <GraficoLinha rotulos={rotulos} formato={(n) => percentual(n)}
+          <GraficoLinha rotulos={rotulos} formato={(n) => percentual(n)} marcas={marcas}
                         series={[{ nome: "Conversão", cor: cor.serie1, valores: val("conversao") }]} />
         </Bloco>
         {temPronto && (
           <Bloco titulo="% de conclusão" subtitulo='meta mínima 85% · pedidos do iFood marcados como "pronto" ÷ concluídos'>
-            <GraficoLinha rotulos={rotulos} formato={(n) => percentual(n)}
+            <GraficoLinha rotulos={rotulos} formato={(n) => percentual(n)} marcas={marcas}
                           series={[{ nome: "% de conclusão", cor: cor.serie1, valores: serie.map((s) => s.pronto?.taxa ?? null) }]} />
           </Bloco>
         )}
         <Bloco titulo="Ticket médio">
-          <GraficoLinha rotulos={rotulos} formato={(n, eixo) => (eixo ? `R$ ${Math.round(n)}` : reais(n))}
+          <GraficoLinha rotulos={rotulos} formato={(n, eixo) => (eixo ? `R$ ${Math.round(n)}` : reais(n))} marcas={marcas}
                         series={[{ nome: "Ticket médio", cor: cor.serie1, valores: val("ticket") }]} />
         </Bloco>
       </div>

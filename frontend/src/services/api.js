@@ -666,6 +666,10 @@ export const superApi = {
 
 export const painelApi = {
   alteracaoCardapio: (dados) => requisicao("PUT", "/painel/alteracao-cardapio", dados),
+  ajustesCardapio: (chave, de, ate) => requisicao("GET", `/painel/ajustes-cardapio${query({ chave, de, ate })}`),
+  criarAjusteCardapio: (dados) => requisicao("POST", "/painel/ajustes-cardapio", dados),
+  editarAjusteCardapio: (id, dados) => requisicao("PUT", `/painel/ajustes-cardapio/${id}`, dados),
+  excluirAjusteCardapio: (id) => requisicao("DELETE", `/painel/ajustes-cardapio/${id}`),
   carteira: (tipo, inicio, plataforma, inativas) =>
     requisicao("GET", `/painel/carteira${query({ tipo, inicio, plataforma, inativas: inativas ? "true" : undefined })}`),
   lojasInativas: () => requisicao("GET", "/painel/lojas-inativas"),
