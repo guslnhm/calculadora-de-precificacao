@@ -118,4 +118,27 @@ class NovosMentoradosTest {
         assertThat(d.resumo().semanaAtual()).isEqualTo(1);
         assertThat(d.depois()).isNull();
     }
+
+    @Test
+    void lojaQueJaVinhaCaindoEstaRecuperando() {
+        // começo das 4 semanas: R$ 1.000/dia; depois cai até R$ 200/dia na semana antes; depois da alteração, R$ 400/dia
+        jdbc.update("DELETE FROM painel_dia WHERE merchant_id = ?", A);
+        for (LocalDate d = ALT.minusDays(28); d.isBefore(ALT.plusDays(40)); d = d.plusDays(1)) {
+            long antes = java.time.temporal.ChronoUnit.DAYS.between(d, ALT);
+            int gmv = antes > 14 ? 1000 : antes > 7 ? 600 : antes > 0 ? 200 : 400;
+            dia(A, d, gmv / 50, gmv, 2);
+        }
+        nm.salvarDia(A, SEGUNDA, ALT, "eu");
+        nm.salvarSemana(A, ALT.minusDays(7), 160, new BigDecimal("0.006"), true, null, null, false, "eu");
+        nm.salvarSemana(A, ALT.plusDays(21), 120, new BigDecimal("0.1176"), true, null, null, false, "eu");
+        var d = nm.detalhe(A, null);
+        assertThat(d.resumo().tendenciaAntes()).isEqualTo("QUEDA");
+        assertThat(d.resumo().variacaoAntes()).isEqualByComparingTo("-80.0");
+        assertThat(d.resumo().variacaoFaturamento()).isEqualByComparingTo("-42.9"); // contra a média das 4 semanas
+        assertThat(d.resumo().variacaoSemanaAntes()).isEqualByComparingTo("100.0");
+        assertThat(d.resumo().status()).isEqualTo("RECUPERANDO");
+        assertThat(d.resumo().alertas()).anySatisfy(a -> assertThat(a.texto()).isEqualTo("já vinha em queda antes"));
+        assertThat(d.leituras().get(1).titulo()).isEqualTo("Já vinha caindo.");
+        assertThat(d.leituras().get(1).texto()).contains("+100,0%").contains("de 0,6% para 11,8%");
+    }
 }

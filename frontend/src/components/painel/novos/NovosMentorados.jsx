@@ -13,6 +13,7 @@ const STATUS = {
   POSITIVO: { texto: "Efeito positivo", fundo: cor.bom },
   NEUTRO: { texto: "Sem efeito claro", fundo: "#6B6B6B" },
   NEGATIVO: { texto: "Efeito negativo", fundo: cor.ruim },
+  RECUPERANDO: { texto: "Recuperando de queda", fundo: "#2F6FA8" },
   AGUARDANDO: { texto: "Aguardando a semana 1", fundo: "#6B6B6B" },
 };
 const COR_LEITURA = { BOM: cor.bom, RUIM: cor.ruim, ATENCAO: "#A36A00", INFO: cor.textoSuave };
@@ -276,6 +277,7 @@ function Detalhe({ dados, onRecarregar, mobile }) {
           </div>
           <div style={{ fontSize: 11.5, color: cor.textoSuave }}>
             Positivo/negativo: faturamento por semana depois × 4 semanas antes, descontando o que a carteira inteira variou nas mesmas datas (±5 p.p.).
+            Se a loja já vinha caindo antes (semana antes 30% ou mais abaixo do começo das 4 semanas) e depois vende mais que na semana antes, a leitura é “recuperando de queda”.
           </div>
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0,1fr))", gap: 10, alignContent: "start" }}>
