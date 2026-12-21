@@ -30,6 +30,8 @@ public class NovosMentorados {
     static final int SEMANAS = 8;
     static final BigDecimal META_CONVERSAO = new BigDecimal("0.15");
     static final BigDecimal LIMITE_EFEITO = new BigDecimal("5");
+    /** Variação da semana antes contra o começo das 4 semanas que caracteriza queda ou alta prévia. */
+    static final BigDecimal LIMITE_TENDENCIA = new BigDecimal("30");
     static final List<String> DECISOES = List.of("MANTER", "AJUSTAR", "ALINHAR");
 
     private final PainelRepository repo;
@@ -60,7 +62,8 @@ public class NovosMentorados {
 
     public record Resumo(String chave, String nome, LocalDate semanaMarcada, LocalDate dia, boolean diaInformado,
                          int semanaAtual, int diasNaSemana, boolean encerrado, String status,
-                         BigDecimal variacaoFaturamento, BigDecimal variacaoCarteira, List<Alerta> alertas) {
+                         BigDecimal variacaoFaturamento, BigDecimal variacaoCarteira, List<Alerta> alertas,
+                         String tendenciaAntes, BigDecimal variacaoAntes, BigDecimal variacaoSemanaAntes) {
     }
 
     public record Detalhe(Resumo resumo, LocalDate ultimoDia, List<Leitura> leituras, Janela antes, Janela semanaAntes,
@@ -97,7 +100,7 @@ public class NovosMentorados {
         return switch (r.status()) {
             case "NEGATIVO" -> 0;
             case "AGUARDANDO" -> atencao ? 1 : 3;
-            case "NEUTRO" -> atencao ? 1 : 4;
+            case "NEUTRO", "RECUPERANDO" -> atencao ? 1 : 4;
             default -> atencao ? 2 : 5;
         };
     }
@@ -235,6 +238,19 @@ public class NovosMentorados {
             varLoja = variacao(depois.faturamento(), antes4.faturamento());
         }
 
+        List<Janela> semanasAntes = new ArrayList<>();
+        for (int i = 4; i >= 1; i--) {
+            LocalDate ini = alt.minusDays(7L * i);
+            semanasAntes.add(janela(i == 1 ? "Semana antes" : i + " semanas antes", ini, ini.plusDays(6), dias, ultimo, manuais.get(ini), 1));
+        }
+        // tendência antes da alteração: semana antes × começo das 4 semanas (as 2 primeiras)
+        BigDecimal inicioAntes = semanasAntes.get(0).faturamento().add(semanasAntes.get(1).faturamento())
+                .divide(BigDecimal.valueOf(2), 2, RoundingMode.HALF_UP);
+        BigDecimal varAntes = variacao(semAntes.faturamento(), inicioAntes);
+        String tendencia = varAntes == null ? null : varAntes.compareTo(LIMITE_TENDENCIA.negate()) <= 0 ? "QUEDA"
+                : varAntes.compareTo(LIMITE_TENDENCIA) >= 0 ? "ALTA" : null;
+        BigDecimal varSemAntes = depois == null ? null : variacao(depois.faturamento(), semAntes.faturamento());
+
         String status;
         if (depois == null || varLoja == null) {
             status = "AGUARDANDO";
@@ -242,19 +258,30 @@ public class NovosMentorados {
             BigDecimal efeito = varLoja.subtract(varCart == null ? BigDecimal.ZERO : varCart);
             status = efeito.compareTo(LIMITE_EFEITO) >= 0 ? "POSITIVO"
                     : efeito.compareTo(LIMITE_EFEITO.negate()) <= 0 ? "NEGATIVO" : "NEUTRO";
+            // a loja já vinha caindo: a média de antes tem semanas melhores; se depois está acima da semana antes,
+            // a queda contra a média não é do cardápio
+            if ("QUEDA".equals(tendencia) && !"POSITIVO".equals(status) && varSemAntes != null
+                    && varSemAntes.compareTo(LIMITE_EFEITO) >= 0) {
+                status = "RECUPERANDO";
+            }
         }
-        List<Alerta> alertas = alertas(antes4, semAntes, depois, semanas);
+        List<Alerta> alertas = new ArrayList<>();
+        if ("QUEDA".equals(tendencia)) {
+            alertas.add(new Alerta("ATENCAO", "já vinha em queda antes"));
+        } else if ("ALTA".equals(tendencia)) {
+            alertas.add(new Alerta("INFO", "já vinha em alta antes"));
+        }
+        alertas.addAll(alertas(antes4, semAntes, depois, semanas));
         String[] nome = nomes.getOrDefault(chave, new String[]{chave, "IFOOD"});
         Resumo resumo = new Resumo(chave, nome[0], semana, alt, diaInformado, semanaAtual, diasNaSemana, encerrado,
-                status, varLoja, varCart, alertas);
+                status, varLoja, varCart, alertas, tendencia, varAntes, varSemAntes);
         if (!completo) {
             return new Calculo(resumo, null);
         }
         List<Leitura> leituras = leituras(status, antes4, semAntes, depois, carteira, varLoja, semanas, completas);
-        List<Janela> semanasAntes = new ArrayList<>();
-        for (int i = 4; i >= 1; i--) {
-            LocalDate ini = alt.minusDays(7L * i);
-            semanasAntes.add(janela(i == 1 ? "Semana antes" : i + " semanas antes", ini, ini.plusDays(6), dias, ultimo, manuais.get(ini), 1));
+        if (tendencia != null && depois != null) {
+            leituras.add(Math.min(1, leituras.size()), leituraTendencia(tendencia, inicioAntes, semAntes, depois, varAntes, varSemAntes,
+                    completas.get(completas.size() - 1)));
         }
         List<Janela> meses = meses(chave, alt, ultimo);
         List<DiaSemana> porDia = porDiaDaSemana(dias, alt, ultimo);
@@ -395,8 +422,10 @@ public class NovosMentorados {
                     : num(dif.abs(), 0) + " p.p. " + (dif.signum() > 0 ? "melhor" : "pior") + " que a média dos clientes";
             String mov = carteira.variacao().abs().compareTo(new BigDecimal("2")) < 0 ? "ficou estável (" + pct(carteira.variacao(), true) + ")"
                     : (carteira.variacao().signum() > 0 ? "subiu " : "caiu ") + pct(carteira.variacao().abs(), false);
-            String titulo = "POSITIVO".equals(status) ? "Não foi o mês." : "NEGATIVO".equals(status) ? "Pior que a carteira." : "Igual à carteira.";
-            out.add(new Leitura("POSITIVO".equals(status) ? "BOM" : "NEGATIVO".equals(status) ? "RUIM" : "INFO", titulo,
+            boolean melhor = dif.compareTo(LIMITE_EFEITO) >= 0;
+            boolean pior = dif.compareTo(LIMITE_EFEITO.negate()) <= 0;
+            String titulo = melhor ? "Não foi o mês." : pior ? "Pior que a carteira." : "Igual à carteira.";
+            out.add(new Leitura(melhor ? "BOM" : pior && !"RECUPERANDO".equals(status) ? "RUIM" : "INFO", titulo,
                     "A carteira inteira " + mov + " no mesmo período: a loja foi " + cmp + "."));
         }
         BigDecimal vTicket = variacao(depois.ticket(), antes.ticket());
@@ -439,6 +468,29 @@ public class NovosMentorados {
         String canc = num(depois.cancelamentos(), 1) + " cancelamentos por semana (antes " + num(antes.cancelamentos(), 1) + ")";
         out.add(new Leitura("INFO", "Operação.", (tempo == null ? "" : capital(tempo) + "; ") + (tempo == null ? capital(canc) : canc) + "."));
         return out;
+    }
+
+    /** Leitura da tendência antes da alteração, com a comparação contra a semana logo antes. */
+    static Leitura leituraTendencia(String tendencia, BigDecimal inicioAntes, Janela semAntes, Janela depois,
+                                    BigDecimal varAntes, BigDecimal varSemAntes, Janela ultima) {
+        boolean queda = "QUEDA".equals(tendencia);
+        StringBuilder t = new StringBuilder("Antes da alteração o faturamento já ").append(queda ? "caía" : "subia").append(": ")
+                .append(reais(inicioAntes)).append(" por semana no começo das 4 semanas e ").append(reais(semAntes.faturamento()))
+                .append(" na semana antes (").append(pct(varAntes, true)).append("). ");
+        t.append(queda ? "A média de antes inclui semanas melhores, então a comparação com ela exagera a queda. "
+                : "Parte da alta pode ser a tendência, e não só o cardápio. ");
+        t.append("Contra a semana antes, o faturamento por semana depois foi ").append(pct(varSemAntes, true));
+        BigDecimal vPed = variacao(depois.pedidos(), semAntes.pedidos());
+        if (vPed != null) {
+            t.append(" e os pedidos ").append(pct(vPed, true));
+        }
+        if (semAntes.conversao() != null && ultima.conversao() != null) {
+            t.append("; a conversão foi de ").append(pct(semAntes.conversao().multiply(BigDecimal.valueOf(100)), false))
+                    .append(" para ").append(pct(ultima.conversao().multiply(BigDecimal.valueOf(100)), false));
+        }
+        t.append(".");
+        String tipo = varSemAntes == null ? "INFO" : queda ? (varSemAntes.compareTo(LIMITE_EFEITO) >= 0 ? "BOM" : "ATENCAO") : "INFO";
+        return new Leitura(tipo, queda ? "Já vinha caindo." : "Já vinha subindo.", t.toString());
     }
 
     /** Meses do iFood, do mês antes da alteração até o atual (o atual vai até ontem). */
