@@ -666,6 +666,11 @@ export const superApi = {
 
 export const painelApi = {
   alteracaoCardapio: (dados) => requisicao("PUT", "/painel/alteracao-cardapio", dados),
+  novosMentorados: (encerradas) => requisicao("GET", `/painel/novos-mentorados${query({ encerradas: encerradas || undefined })}`),
+  novoMentorado: (chave, semana) => requisicao("GET", `/painel/novos-mentorados/${encodeURIComponent(chave)}${query({ semana })}`),
+  salvarDiaAlteracao: (chave, dados) => requisicao("PUT", `/painel/novos-mentorados/${encodeURIComponent(chave)}/dia`, dados),
+  salvarSemanaAcomp: (chave, inicio, dados) =>
+    requisicao("PUT", `/painel/novos-mentorados/${encodeURIComponent(chave)}/semanas/${inicio}`, dados),
   ajustesCardapio: (chave, de, ate) => requisicao("GET", `/painel/ajustes-cardapio${query({ chave, de, ate })}`),
   criarAjusteCardapio: (dados) => requisicao("POST", "/painel/ajustes-cardapio", dados),
   editarAjusteCardapio: (id, dados) => requisicao("PUT", `/painel/ajustes-cardapio/${id}`, dados),
