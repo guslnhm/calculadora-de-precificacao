@@ -381,6 +381,65 @@ public class PainelRepository {
                 LocalDate.class, chave, java.sql.Date.valueOf(de), java.sql.Date.valueOf(ate));
     }
 
+    /** Faturamento (gmv) e pedidos do iFood de todas as lojas, por dia (para comparar uma loja com a carteira). */
+    public Map<LocalDate, BigDecimal[]> totaisPorDia(LocalDate de, LocalDate ate) {
+        Map<LocalDate, BigDecimal[]> out = new java.util.TreeMap<>();
+        jdbc.query("SELECT dia, COALESCE(sum(gmv), 0), COALESCE(sum(pedidos), 0) FROM painel_dia WHERE dia BETWEEN ? AND ? GROUP BY dia",
+                rs -> {
+                    out.put(rs.getDate(1).toLocalDate(), new BigDecimal[]{rs.getBigDecimal(2), rs.getBigDecimal(3)});
+                }, Date.valueOf(de), Date.valueOf(ate));
+        return out;
+    }
+
+    // ------------------------------------------------------- acompanhamento (novos mentorados)
+
+    /** Dia exato de cada alteração (chave|semana → dia), quando a equipe informou. */
+    public Map<String, LocalDate> diasAlteracao() {
+        Map<String, LocalDate> out = new HashMap<>();
+        jdbc.query("SELECT chave, semana, dia FROM painel_acompanhamento", rs -> {
+            out.put(rs.getString(1) + "|" + rs.getDate(2).toLocalDate(), rs.getDate(3).toLocalDate());
+        });
+        return out;
+    }
+
+    public void salvarDiaAlteracao(String chave, LocalDate semana, LocalDate dia, String usuario) {
+        jdbc.update("""
+                INSERT INTO painel_acompanhamento (chave, semana, dia, atualizado_por, atualizado_em) VALUES (?, ?, ?, ?, now())
+                ON CONFLICT (chave, semana) DO UPDATE SET dia = EXCLUDED.dia, atualizado_por = EXCLUDED.atualizado_por,
+                    atualizado_em = now()""", chave, Date.valueOf(semana), Date.valueOf(dia), usuario);
+    }
+
+    public record SemanaAcomp(LocalDate inicio, Integer visitas, BigDecimal conversao, String decisao, String anotacao,
+                              String atualizadoPor, OffsetDateTime atualizadoEm) {
+    }
+
+    public Map<LocalDate, SemanaAcomp> semanasAcomp(String chave) {
+        Map<LocalDate, SemanaAcomp> out = new java.util.TreeMap<>();
+        jdbc.query("SELECT * FROM painel_acompanhamento_semana WHERE chave = ?", rs -> {
+            LocalDate ini = rs.getDate("inicio").toLocalDate();
+            out.put(ini, new SemanaAcomp(ini, (Integer) rs.getObject("visitas"), rs.getBigDecimal("conversao"),
+                    rs.getString("decisao"), rs.getString("anotacao"), rs.getString("atualizado_por"),
+                    rs.getObject("atualizado_em", OffsetDateTime.class)));
+        }, chave);
+        return out;
+    }
+
+    /** Grava a semana do acompanhamento; campos null ficam como estavam (só os informados mudam). */
+    public void salvarSemanaAcomp(String chave, LocalDate inicio, Integer visitas, BigDecimal conversao, boolean mudaPortal,
+                                  String decisao, String anotacao, boolean mudaDecisao, String usuario) {
+        jdbc.update("""
+                INSERT INTO painel_acompanhamento_semana (chave, inicio, visitas, conversao, decisao, anotacao, atualizado_por, atualizado_em)
+                VALUES (?, ?, ?, ?, ?, ?, ?, now())
+                ON CONFLICT (chave, inicio) DO UPDATE SET
+                    visitas = CASE WHEN ? THEN EXCLUDED.visitas ELSE painel_acompanhamento_semana.visitas END,
+                    conversao = CASE WHEN ? THEN EXCLUDED.conversao ELSE painel_acompanhamento_semana.conversao END,
+                    decisao = CASE WHEN ? THEN EXCLUDED.decisao ELSE painel_acompanhamento_semana.decisao END,
+                    anotacao = CASE WHEN ? THEN EXCLUDED.anotacao ELSE painel_acompanhamento_semana.anotacao END,
+                    atualizado_por = EXCLUDED.atualizado_por, atualizado_em = now()""",
+                chave, Date.valueOf(inicio), visitas, conversao, decisao, anotacao, usuario,
+                mudaPortal, mudaPortal, mudaDecisao, mudaDecisao);
+    }
+
     /** Botão do boletim: marca ou desmarca a alteração de cardápio da loja na semana. */
     public void marcarAlteracaoCardapio(String chave, LocalDate semana, boolean marcado, String usuario) {
         jdbc.update("""

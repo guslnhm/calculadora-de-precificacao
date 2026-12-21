@@ -10,6 +10,7 @@ import Food99 from "../components/painel/Food99";
 import FinanceiroIfood from "../components/painel/FinanceiroIfood";
 import Clientes from "../components/painel/Clientes";
 import Ontem from "../components/painel/Ontem";
+import NovosMentorados from "../components/painel/novos/NovosMentorados";
 import { AbaSuper } from "../components/painel/SeloSuper";
 import SeletorLojas from "../components/painel/SeletorLojas";
 import { baseApi, clientesApi } from "../services/api";
@@ -20,6 +21,7 @@ const ABAS = [
   { id: "ontem", rotulo: "Ontem" },
   { id: "carteira", rotulo: "Carteira" },
   { id: "loja", rotulo: "Boletim da loja" },
+  { id: "novos", rotulo: "Novos mentorados" },
   { id: "lancamentos", rotulo: "Valores do Portal" },
   { id: "coleta", rotulo: "Dados e coleta" },
   { id: "sql", rotulo: "Consultas SQL", precisaBase: true },
@@ -155,7 +157,7 @@ export default function PainelPage({ mentorado = false }) {
             {mentorado ? "Resultados da sua operação · atualizado todo dia com os números de ontem" : "Resultados das lojas · iFood (Analytics, D-1) + 99Food (API) + histórico do BI"}
           </div>
         </div>
-        {aba !== "ontem" && aba !== "coleta" && aba !== "sql" && aba !== "99food" && aba !== "clientes" && aba !== "super" && (
+        {aba !== "ontem" && aba !== "coleta" && aba !== "sql" && aba !== "99food" && aba !== "clientes" && aba !== "super" && aba !== "novos" && (
           <div style={mobile ? filtrosMobile : { marginLeft: "auto", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
             {aba !== "lancamentos" && (
               <div style={{ display: "flex", border: `1px solid ${cor.bordaCampo}`, borderRadius: 8, overflow: "hidden", flex: mobile ? "1 1 auto" : undefined }} title="Plataforma">
@@ -216,6 +218,7 @@ export default function PainelPage({ mentorado = false }) {
         : <div style={{ color: cor.textoSuave }}>Escolha uma loja acima, ou clique numa loja na aba Carteira.</div>)}
       {aba === "lancamentos" && !mentorado && baseConfigurada && <LancamentosBase periodo={carteira?.periodo} onSalvo={carregarCarteira} />}
       {aba === "lancamentos" && !mentorado && !baseConfigurada && <Lancamentos dados={carteira} onSalvo={carregarCarteira} />}
+      {aba === "novos" && !mentorado && <NovosMentorados mobile={mobile} />}
       {aba === "coleta" && !mentorado && <Coleta />}
       {aba === "sql" && !mentorado && baseConfigurada && <ConsultaBase />}
       {aba === "99food" && !mentorado && <Food99 />}
