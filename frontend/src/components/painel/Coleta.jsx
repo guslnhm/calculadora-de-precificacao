@@ -3,6 +3,7 @@ import { painelApi } from "../../services/api";
 import { dataHora } from "../monitor/ui";
 import { botao, caixa, campo, cor } from "./fmt";
 import EnviarRelatorio from "./EnviarRelatorio";
+import RoboPortal from "./RoboPortal";
 
 /** Situação da coleta do Analytics, importação do BI antigo e vínculo das operações do BI com as lojas. */
 export default function Coleta() {
@@ -57,6 +58,7 @@ export default function Coleta() {
 
   return (
     <div style={{ display: "grid", gap: 16, minWidth: 0, gridTemplateColumns: "minmax(0, 1fr)" }}>
+      <RoboPortal />
       <div style={caixa}>
         <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
           <div style={{ fontSize: 13, lineHeight: 1.7 }}>
