@@ -666,6 +666,10 @@ export const superApi = {
 
 export const painelApi = {
   alteracaoCardapio: (dados) => requisicao("PUT", "/painel/alteracao-cardapio", dados),
+  rqs: () => requisicao("GET", "/painel/rqs"),
+  rqsLoja: (shopId) => requisicao("GET", `/painel/rqs/lojas/${encodeURIComponent(shopId)}`),
+  salvarLeituraRqs: (shopId, dados) => requisicao("POST", `/painel/rqs/lojas/${encodeURIComponent(shopId)}/leituras`, dados),
+  rqsCampanhas: () => requisicao("GET", "/painel/rqs/campanhas"),
   novosMentorados: (encerradas) => requisicao("GET", `/painel/novos-mentorados${query({ encerradas: encerradas || undefined })}`),
   novoMentorado: (chave, semana) => requisicao("GET", `/painel/novos-mentorados/${encodeURIComponent(chave)}${query({ semana })}`),
   salvarDiaAlteracao: (chave, dados) => requisicao("PUT", `/painel/novos-mentorados/${encodeURIComponent(chave)}/dia`, dados),
