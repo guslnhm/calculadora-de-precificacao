@@ -345,10 +345,14 @@ public class RqsService {
         }
         if (!"ABAIXO".equals(l.faixa())) {
             BigDecimal folga = a.nota().subtract(RqsRegras.PROMOCOES);
+            // a nota anda de 0,5 em 0,5: perder a folga + 0,5 ponto tira a loja das promoções (7,5 − 1 = 6,5)
+            BigDecimal queda = folga.add(new BigDecimal("0.5"));
             out.add(folga.compareTo(new BigDecimal("0.5")) <= 0
-                    ? new Analise("ATENCAO", "Risco alto de cair abaixo de 7.", "Folga de só " + num(folga, 1)
-                    + " ponto até o corte: uma métrica que caia meia faixa tira a loja das promoções.")
-                    : new Analise("INFO", "Risco baixo de cair abaixo de 7.", "Folga de " + num(folga, 1) + " ponto até o corte."));
+                    ? new Analise("ATENCAO", "Risco alto de cair abaixo de 7.",
+                    (folga.signum() == 0 ? "Sem folga até o corte" : "Folga de só " + pontos(folga) + " até o corte") + ": se a loja perder " + pontos(queda) + " (uma métrica caindo "
+                    + (queda.compareTo(new BigDecimal("0.5")) == 0 ? "uma faixa" : "duas faixas, ou duas métricas caindo uma faixa cada")
+                    + "), sai das promoções.")
+                    : new Analise("INFO", "Risco baixo de cair abaixo de 7.", "Folga de " + pontos(folga) + " até o corte."));
         }
         if (a.observacao() != null && !a.observacao().isBlank()) {
             out.add(new Analise("INFO", "Observação da leitura.", a.observacao()));
@@ -553,6 +557,11 @@ public class RqsService {
         BigDecimal s = v.setScale(casas, RoundingMode.HALF_UP);
         DecimalFormat f = new DecimalFormat(casas == 0 ? "#,##0" : "#,##0." + "#".repeat(casas), BR);
         return f.format(s);
+    }
+
+    /** "0,5 ponto", "1 ponto", "1,5 ponto", "2 pontos", "3 pontos": plural a partir de 2, como em português. */
+    static String pontos(BigDecimal v) {
+        return num(v, 1) + (v.compareTo(new BigDecimal("2")) >= 0 ? " pontos" : " ponto");
     }
 
     static String dia(LocalDate d) {

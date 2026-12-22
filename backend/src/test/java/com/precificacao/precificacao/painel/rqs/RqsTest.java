@@ -73,6 +73,11 @@ class RqsTest {
         assertThat(det.loja().falta()).startsWith("Para 9: +1,5").contains("cancelamentos da loja abaixo de 5% → 1");
         assertThat(det.analise()).anySatisfy(a -> assertThat(a.titulo()).contains("Joia: falta").contains("60 pedidos"));
         assertThat(det.loja().metricas()).hasSize(5);
+        // 7,5: folga de 0,5; perder 1 ponto (6,5) tira das promoções — 0,5 só não basta
+        assertThat(det.analise()).anySatisfy(a -> assertThat(a.texto())
+                .isEqualTo("Folga de só 0,5 ponto até o corte: se a loja perder 1 ponto (uma métrica caindo duas faixas, ou duas métricas caindo uma faixa cada), sai das promoções."));
+        assertThat(RqsService.pontos(d("3"))).isEqualTo("3 pontos");
+        assertThat(RqsService.pontos(d("1.5"))).isEqualTo("1,5 ponto");
         assertThat(det.loja().metricas().get(0).proxima()).isEqualTo("97% ou mais → 2");
 
         // caiu para baixo de 7 → avisa o Admin (em modo sombra nos testes)
