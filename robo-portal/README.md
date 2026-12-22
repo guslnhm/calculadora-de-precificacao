@@ -40,7 +40,8 @@ Cada execução tem limite de 50 min (`ROBO_LIMITE_MINUTOS`); o que sobrar fica 
 cd robo-portal
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-python -m playwright install chromium
+# só se você NÃO tiver o Google Chrome instalado (baixa ~150 MB):
+# python -m playwright install chromium
 cp env.exemplo .env    # preencha ROBO_PORTAL_TOKEN
 python login.py
 ```
