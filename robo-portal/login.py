@@ -21,11 +21,7 @@ def main() -> None:
     carregar_env()
     api = Api()
     with sync_playwright() as pw:
-        try:
-            # usa o Google Chrome já instalado no computador (não precisa baixar o Chromium do Playwright)
-            nav = pw.chromium.launch(headless=False, channel="chrome")
-        except Exception:
-            nav = pw.chromium.launch(headless=False)
+        nav = pw.chromium.launch(headless=False)
         ctx = nav.new_context(viewport={"width": 1366, "height": 900}, locale="pt-BR", timezone_id="America/Sao_Paulo")
         page = ctx.new_page()
         page.goto(f"{PORTAL}/login")
