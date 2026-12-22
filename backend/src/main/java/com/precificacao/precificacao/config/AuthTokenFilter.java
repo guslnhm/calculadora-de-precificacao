@@ -36,7 +36,6 @@ public class AuthTokenFilter extends OncePerRequestFilter {
                 || path.startsWith("/convites/")
                 || path.startsWith("/senha/")
                 || path.startsWith("/externo/")   // acesso de fora: tem chave própria (ExternoController)
-                || path.startsWith("/robo-portal/") // robô do Portal do iFood: token próprio (RoboPortalController)
                 || path.equals("/")
                 || path.equals("/error");
     }
