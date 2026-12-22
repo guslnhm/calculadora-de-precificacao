@@ -7,6 +7,7 @@ import { botao, caixa, campo, cor, dataCurta, reais } from "../fmt";
 
 const FAIXA = {
   JOIA: { rotulo: "Joia", cor: cor.bom, fundo: "rgba(46,139,87,0.12)" },
+  NOVE: { rotulo: "9+ sem Joia", cor: "#2F7A5A", fundo: "rgba(46,139,87,0.07)" },
   BOA: { rotulo: "Boa", cor: cor.destaque, fundo: "rgba(80,154,209,0.14)" },
   ABAIXO: { rotulo: "Abaixo de 7", cor: cor.ruim, fundo: "rgba(201,83,30,0.12)" },
 };
@@ -192,7 +193,7 @@ function Grafico({ historico, meses }) {
     <div>
       <svg viewBox={`0 0 ${W} ${H}`} style={{ width: "100%", height: "auto" }} role="img" aria-label="Evolução da nota do RQS">
         <line x1={m.l} x2={W - m.r} y1={y(9)} y2={y(9)} stroke={cor.bom} strokeDasharray="4 4" />
-        <text x={W - m.r} y={y(9) - 3} fontSize="9" fill={cor.bom} textAnchor="end">9 · Joia</text>
+        <text x={W - m.r} y={y(9) - 3} fontSize="9" fill={cor.bom} textAnchor="end">9 · cupom R$ 300</text>
         <line x1={m.l} x2={W - m.r} y1={y(7)} y2={y(7)} stroke={cor.ruim} strokeDasharray="4 4" />
         <text x={W - m.r} y={y(7) + 10} fontSize="9" fill={cor.ruim} textAnchor="end">7 · promoções</text>
         <polyline points={pts.map((p, i) => `${x(i)},${y(p.nota)}`).join(" ")} fill="none" stroke={cor.destaque} strokeWidth="2.2" />
@@ -209,6 +210,27 @@ function Grafico({ historico, meses }) {
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+// Os três requisitos de "99 Joias", no texto e na ordem do 99 Admin.
+function RequisitosJoia({ requisitos, joia }) {
+  return (
+    <div style={{ border: `1px solid ${joia ? "rgba(46,139,87,0.35)" : cor.borda}`, borderRadius: 12, padding: "12px 16px", display: "grid", gap: 8,
+                  background: joia ? "rgba(46,139,87,0.05)" : undefined }}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap", alignItems: "baseline" }}>
+        <b>99 Joias</b>
+        <span style={{ fontSize: 12.5, color: joia ? cor.bom : cor.textoSuave, fontWeight: joia ? 700 : 400 }}>
+          {joia ? "requisitos atendidos: selo Joia no dia 1º se mantiver até o corte" : `${requisitos.filter((r) => r.ok).length} de 3 requisitos atendidos`}
+        </span>
+      </div>
+      {requisitos.map((r) => (
+        <div key={r.texto} style={{ display: "flex", gap: 8, alignItems: "baseline", fontSize: 13.5 }}>
+          <span role="img" aria-label={r.ok ? "atendido" : "não atendido"} style={{ fontWeight: 800, color: r.ok ? cor.bom : cor.ruim, width: 14 }}>{r.ok ? "✓" : "✗"}</span>
+          <span>{r.texto} <span style={{ color: r.ok ? cor.textoSuave : cor.ruim }}>({r.atual})</span></span>
+        </div>
+      ))}
     </div>
   );
 }
@@ -233,7 +255,6 @@ function Detalhe({ shopId, versao, onLancar }) {
           </span>
         </div>
         <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-          {a?.pedidos30d != null && <span style={{ fontSize: 13, color: cor.textoSuave }}>Pedidos em 30 dias: <b style={{ color: cor.texto }}>{a.pedidos30d}</b> de 60 para a Joia</span>}
           <button type="button" onClick={() => onLancar(shopId)} style={{ ...botao, background: "transparent", color: cor.texto, border: `1px solid ${cor.borda}` }}>Lançar leitura</button>
         </div>
       </div>
@@ -276,6 +297,7 @@ function Detalhe({ shopId, versao, onLancar }) {
           </div>
         </div>
       )}
+      {l.joia?.length > 0 && <RequisitosJoia requisitos={l.joia} joia={l.faixa === "JOIA"} />}
       <div style={{ display: "grid", gap: 7, fontSize: 14, lineHeight: 1.45, background: cor.campo, borderRadius: 12, padding: "14px 16px" }}>
         {d.analise.map((x) => (
           <div key={x.titulo}><b style={{ color: COR_ANALISE[x.tipo] }}>{x.titulo}</b> {x.texto}</div>
@@ -309,6 +331,7 @@ export default function RqsPage() {
       if (filtro === "ABAIXO") return l.faixa === "ABAIXO";
       if (filtro === "PERTO") return l.atual && l.faixa === "BOA" && 9 - Number(l.atual.nota) <= 1;
       if (filtro === "JOIA") return l.faixa === "JOIA";
+      if (filtro === "NOVE") return l.faixa === "NOVE";
       return true;
     });
   }, [dados, filtro]);
@@ -336,8 +359,10 @@ export default function RqsPage() {
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(220px, 100%), 1fr))", gap: 12 }}>
-        <Contador titulo="9 ou mais · Joia" valor={c.JOIA} corValor={cor.bom}
-                  texto="selo Joia/Diamante, cupom de anúncio de R$ 300 e o benefício de 5 a 10 para o cliente que avalia (pago pela 99)" />
+        <Contador titulo="Joia" valor={c.JOIA} corValor={cor.bom}
+                  texto="nota 9+, todas as métricas com 1,5+ e 60 pedidos em 30 dias: selo Joia/Diamante, cupom de R$ 300 e 5 a 10 para o cliente que avalia (pago pela 99)" />
+        <Contador titulo="9 ou mais · sem Joia" valor={c.NOVE ?? 0} corValor="#2F7A5A"
+                  texto="cupom de anúncio de R$ 300, mas sem o selo: falta métrica com 1,5 ou 60 pedidos em 30 dias" />
         <Contador titulo="7 a 8,9 · Boa" valor={c.BOA} corValor={cor.destaque}
                   texto="entra nos dias de promoção da 99 e ganha cupom de anúncio (R$ 200 na 1ª vez, depois R$ 100)" />
         <Contador titulo="Abaixo de 7" valor={c.ABAIXO} corValor={cor.ruim} destaque={c.ABAIXO > 0}
@@ -357,7 +382,7 @@ export default function RqsPage() {
           <Segmentado rotulo="Filtrar lojas" valor={filtro} onChange={setFiltro}
                       opcoes={[{ id: "TODAS", rotulo: "Todas", contagem: dados.lojas.length }, { id: "ABAIXO", rotulo: "Abaixo de 7", contagem: c.ABAIXO },
                                { id: "PERTO", rotulo: "Perto de 9", contagem: dados.lojas.filter((l) => l.atual && l.faixa === "BOA" && 9 - Number(l.atual.nota) <= 1).length },
-                               { id: "JOIA", rotulo: "Joia", contagem: c.JOIA }]} />
+                               { id: "NOVE", rotulo: "9+ sem Joia", contagem: c.NOVE ?? 0 }, { id: "JOIA", rotulo: "Joia", contagem: c.JOIA }]} />
         </div>
         <div style={{ overflowX: "auto" }}>
           <table style={{ width: "100%", minWidth: 960, borderCollapse: "collapse", fontSize: 13.5 }}>

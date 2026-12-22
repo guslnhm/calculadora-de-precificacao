@@ -87,6 +87,20 @@ public class RqsService {
                 default -> avaliacaoPts;
             };
         }
+
+        /** Pontos das 5 métricas, na ordem de {@link RqsRegras#METRICAS} (null onde não foi lançada). */
+        List<BigDecimal> pontosTodos() {
+            return RqsRegras.METRICAS.stream().map(m -> pontos(m.id())).toList();
+        }
+
+        /** Faixa com os requisitos da Joia (nota, todas as métricas com 1,5 e 60 pedidos). */
+        String faixa() {
+            return RqsRegras.faixa(nota, pontosTodos(), pedidos30d);
+        }
+    }
+
+    /** Um requisito de "99 Joias", como o 99 Admin lista: texto, o valor da loja e se atende. */
+    public record Requisito(String texto, String atual, boolean ok) {
     }
 
     public record Mes(LocalDate mes, BigDecimal nota, String vantagens) {
@@ -100,7 +114,7 @@ public class RqsService {
     }
 
     public record LojaRqs(String shopId, String nome, Leitura atual, String faixa, Mes mesAnterior, List<MetricaLoja> metricas,
-                          String falta, boolean semLeitura, long diasDesdeLeitura) {
+                          String falta, List<Requisito> joia, boolean semLeitura, long diasDesdeLeitura) {
     }
 
     public record Carteira(LocalDate corte, long diasParaCorte, Map<String, Integer> contagem, List<LojaRqs> lojas) {
@@ -147,7 +161,7 @@ public class RqsService {
         List<LojaRqs> lojas = new ArrayList<>();
         lojas().forEach((id, nome) -> lojas.add(montar(id, nome, ultimas.get(id), mesFechado(id, mesAnterior), hoje)));
         Map<String, Integer> cont = new LinkedHashMap<>();
-        for (String k : List.of("JOIA", "BOA", "ABAIXO", "SEM_LEITURA")) {
+        for (String k : List.of("JOIA", "NOVE", "BOA", "ABAIXO", "SEM_LEITURA")) {
             cont.put(k, 0);
         }
         for (LojaRqs l : lojas) {
@@ -162,19 +176,21 @@ public class RqsService {
         return new Carteira(corte, ChronoUnit.DAYS.between(hoje, corte), cont, lojas);
     }
 
-    /** Abaixo de 7 primeiro, depois perto de subir (até 1 ponto da próxima faixa), depois o resto; sem leitura no fim. */
+    /**
+     * Abaixo de 7 primeiro, depois perto de 9 (até 1 ponto), o resto entre 7 e 8,9, os 9+ sem o selo Joia e, por
+     * último, as Joias; sem leitura no fim.
+     */
     static int prioridade(LojaRqs l) {
         if (l.atual() == null) {
             return 9;
         }
         BigDecimal n = l.atual().nota();
-        if ("ABAIXO".equals(l.faixa())) {
-            return 0;
-        }
-        if ("BOA".equals(l.faixa()) && RqsRegras.JOIA.subtract(n).compareTo(BigDecimal.ONE) <= 0) {
-            return 1;
-        }
-        return "BOA".equals(l.faixa()) ? 2 : 3;
+        return switch (l.faixa()) {
+            case "ABAIXO" -> 0;
+            case "BOA" -> RqsRegras.JOIA.subtract(n).compareTo(BigDecimal.ONE) <= 0 ? 1 : 2;
+            case "NOVE" -> 3;
+            default -> 4;
+        };
     }
 
     public Detalhe detalhe(String shopId) {
@@ -212,9 +228,9 @@ public class RqsService {
             }
         }
         long dias = atual == null ? -1 : ChronoUnit.DAYS.between(atual.dia(), hoje);
-        String faixa = atual == null ? null : RqsRegras.faixa(atual.nota());
+        String faixa = atual == null ? null : atual.faixa();
         return new LojaRqs(shopId, nome, atual, faixa, mesAnterior, ms, atual == null ? null : falta(atual, ms),
-                atual == null || dias >= DIAS_SEM_LEITURA, dias);
+                atual == null ? List.of() : requisitosJoia(atual), atual == null || dias >= DIAS_SEM_LEITURA, dias);
     }
 
     static String textoFaixa(Metrica m, Faixa f) {
@@ -224,14 +240,16 @@ public class RqsService {
 
     /** Frase curta do que falta para a próxima faixa (para a tabela da carteira). */
     static String falta(Leitura l, List<MetricaLoja> ms) {
-        String faixa = RqsRegras.faixa(l.nota());
-        BigDecimal alvo = "JOIA".equals(faixa) ? null : "BOA".equals(faixa) ? RqsRegras.JOIA : RqsRegras.PROMOCOES;
+        String faixa = l.faixa();
+        if ("JOIA".equals(faixa)) {
+            return "Joia garantida se mantiver até o corte";
+        }
+        if ("NOVE".equals(faixa)) {
+            return "Cupom de R$ 300 garantido; para o selo Joia falta " + String.join(" e ", faltaJoia(l));
+        }
+        BigDecimal alvo = "BOA".equals(faixa) ? RqsRegras.JOIA : RqsRegras.PROMOCOES;
         List<MetricaLoja> melhorias = ms.stream().filter(m -> m.ganho() != null && m.ganho().signum() > 0)
                 .sorted(Comparator.comparing(MetricaLoja::ganho).reversed()).toList();
-        if (alvo == null) {
-            List<String> joia = faltaJoia(l);
-            return joia.isEmpty() ? "Joia garantida se mantiver até o corte" : "Nota de Joia; falta " + String.join(" e ", joia);
-        }
         BigDecimal precisa = alvo.subtract(l.nota());
         StringBuilder sb = new StringBuilder("Para " + num(alvo, 0) + ": +" + num(precisa, 1) + " (");
         List<String> partes = new ArrayList<>();
@@ -249,20 +267,50 @@ public class RqsService {
         return sb.append(String.join("; ", partes)).append(")").toString();
     }
 
+    /** O que falta para a Joia, em frases curtas (vazio se a loja atende os três requisitos). */
     static List<String> faltaJoia(Leitura l) {
         List<String> out = new ArrayList<>();
         if (l.nota().compareTo(RqsRegras.JOIA) < 0) {
             out.add("nota 9");
         }
-        boolean todas = RqsRegras.METRICAS.stream().map(m -> l.pontos(m.id()))
-                .allMatch(p -> p != null && p.compareTo(RqsRegras.JOIA_METRICA) >= 0);
-        if (!todas) {
-            out.add("todas as métricas com 1,5");
+        for (Metrica m : RqsRegras.METRICAS) {
+            BigDecimal p = l.pontos(m.id());
+            if (p == null) {
+                out.add(m.nome().toLowerCase(Locale.ROOT) + " (não lançada)");
+            } else if (p.compareTo(RqsRegras.JOIA_METRICA) < 0) {
+                Faixa f = RqsRegras.faixaJoia(m);
+                out.add(m.nome().toLowerCase(Locale.ROOT) + " " + (m.maiorMelhor() ? "em " + limite(m, f) + " ou mais" : "abaixo de " + limite(m, f))
+                        + " (hoje " + valor(m, l.valor(m.id())) + ")");
+            }
         }
-        if (l.pedidos30d() == null || l.pedidos30d() < RqsRegras.JOIA_PEDIDOS) {
-            out.add(RqsRegras.JOIA_PEDIDOS + " pedidos em 30 dias" + (l.pedidos30d() == null ? "" : " (tem " + l.pedidos30d() + ")"));
+        if (l.pedidos30d() == null) {
+            out.add(RqsRegras.JOIA_PEDIDOS + " pedidos em 30 dias (não lançados)");
+        } else if (l.pedidos30d() < RqsRegras.JOIA_PEDIDOS) {
+            out.add(RqsRegras.JOIA_PEDIDOS + " pedidos em 30 dias (tem " + l.pedidos30d() + ")");
         }
         return out;
+    }
+
+    /** Os três requisitos de "99 Joias", com o texto e o valor como o 99 Admin mostra. */
+    static List<Requisito> requisitosJoia(Leitura l) {
+        BigDecimal menor = l.pontosTodos().stream().filter(Objects::nonNull).min(Comparator.naturalOrder()).orElse(null);
+        boolean todas = RqsRegras.todasNaJoia(l.pontosTodos());
+        Integer ped = l.pedidos30d();
+        return List.of(
+                new Requisito("Pontuação total de pelo menos 9 pontos", num(l.nota(), 1) + " ponto(s)",
+                        l.nota().compareTo(RqsRegras.JOIA) >= 0),
+                new Requisito("A pontuação de cada métrica atinge pelo menos 1,5 ponto",
+                        menor == null ? "métricas não lançadas" : "menor: " + num(menor, 1) + " ponto(s)", todas),
+                new Requisito("Pelo menos 60 pedidos finalizados nos últimos 30 dias",
+                        ped == null ? "não lançado" : ped + " pedido(s)", ped != null && ped >= RqsRegras.JOIA_PEDIDOS));
+    }
+
+    private static String limite(Metrica m, Faixa f) {
+        return num(f.limite(), m.unidade().isEmpty() ? 1 : 0) + m.unidade();
+    }
+
+    private static String valor(Metrica m, BigDecimal v) {
+        return num(v, 1) + m.unidade();
     }
 
     /** Leitura em texto para o detalhe da loja. */
@@ -275,21 +323,26 @@ public class RqsService {
         }
         LocalDate corte = hoje.with(TemporalAdjusters.lastDayOfMonth());
         String nota = num(a.nota(), 1);
+        List<String> joia = faltaJoia(a);
         switch (l.faixa()) {
-            case "JOIA" -> out.add(new Analise("BOM", "Faixa Joia.", "Com " + nota + " a loja garante o cupom de R$ 300 se mantiver até "
+            case "JOIA" -> out.add(new Analise("BOM", "Selo Joia.", "Com " + nota + " e os três requisitos de \"99 Joias\" atendidos, a loja "
+                    + "garante o cupom de R$ 300 e o selo Joia (o cliente que avalia ganha de 5 a 10, pago pela 99) se mantiver até "
                     + dia(corte) + "."));
+            case "NOVE" -> {
+                out.add(new Analise("BOM", "9 ou mais, sem o selo Joia.", "Com " + nota + " a loja garante o cupom de R$ 300 se mantiver até "
+                        + dia(corte) + ", mas não recebe o selo Joia."));
+                out.add(new Analise("INFO", "Para o selo Joia até " + dia(corte) + ".", "Falta " + String.join("; ", joia) + "."));
+            }
             case "BOA" -> out.add(new Analise("BOM", "Entra nas promoções.", "Com " + nota
                     + " a loja participa dos dias de promoção da 99 e ganha o cupom de anúncio do mês."));
             default -> out.add(new Analise("RUIM", "Fora das promoções.", "Com " + nota
                     + " a loja fica fora dos dias de promoção da 99 (\"Burger Day\" etc.) e sem cupom de anúncio."));
         }
-        if (!"JOIA".equals(l.faixa())) {
+        if ("BOA".equals(l.faixa()) || "ABAIXO".equals(l.faixa())) {
             out.add(new Analise("INFO", "Para " + ("BOA".equals(l.faixa()) ? "9" : "7") + " até " + dia(corte) + ".", l.falta() + "."));
+            out.add(new Analise("INFO", "Selo Joia: falta " + String.join("; ", joia) + ".",
+                    "A Joia exige nota 9, todas as métricas com 1,5 ou mais e 60 pedidos finalizados em 30 dias."));
         }
-        List<String> joia = faltaJoia(a);
-        out.add(joia.isEmpty() ? new Analise("BOM", "Joia possível.", "Todos os requisitos da Joia estão atendidos hoje.")
-                : new Analise("INFO", "Joia: falta " + String.join(", ", joia) + ".",
-                "A Joia exige nota 9, todas as métricas com 1,5 ou mais e 60 pedidos finalizados em 30 dias."));
         if (!"ABAIXO".equals(l.faixa())) {
             BigDecimal folga = a.nota().subtract(RqsRegras.PROMOCOES);
             out.add(folga.compareTo(new BigDecimal("0.5")) <= 0
@@ -414,8 +467,8 @@ public class RqsService {
 
     /** Grupo Admin: loja que caiu de faixa ou que aparece pela primeira vez abaixo de 7. */
     void avisarMudanca(String shopId, Leitura anterior, Leitura nova) {
-        String fAnt = anterior == null ? null : RqsRegras.faixa(anterior.nota());
-        String fNova = RqsRegras.faixa(nova.nota());
+        String fAnt = anterior == null ? null : anterior.faixa();
+        String fNova = nova.faixa();
         boolean caiu = fAnt != null && RqsRegras.ordemFaixa(fNova) < RqsRegras.ordemFaixa(fAnt);
         boolean primeiraAbaixo = fAnt == null && "ABAIXO".equals(fNova);
         if (!caiu && !primeiraAbaixo) {
@@ -423,8 +476,13 @@ public class RqsService {
         }
         String nome = lojas().getOrDefault(shopId, shopId);
         String texto = "⚠️ *RQS 99 · " + nome + "*\n"
-                + (caiu ? "Caiu de " + num(anterior.nota(), 1) + " para *" + num(nova.nota(), 1) + "*" : "Nota *" + num(nova.nota(), 1) + "*")
-                + ("ABAIXO".equals(fNova) ? ": abaixo de 7, fora dos dias de promoção da 99." : ": saiu da faixa Joia (9+).")
+                + (caiu && anterior.nota().compareTo(nova.nota()) != 0
+                        ? "Caiu de " + num(anterior.nota(), 1) + " para *" + num(nova.nota(), 1) + "*" : "Nota *" + num(nova.nota(), 1) + "*")
+                + switch (fNova) {
+                    case "ABAIXO" -> ": abaixo de 7, fora dos dias de promoção da 99.";
+                    case "BOA" -> ": abaixo de 9, perde o cupom de R$ 300" + ("JOIA".equals(fAnt) ? " e o selo Joia." : ".");
+                    default -> ": perdeu o selo Joia (falta " + String.join("; ", faltaJoia(nova)) + ").";
+                }
                 + "\nCorte do mês: " + dia(hoje().with(TemporalAdjusters.lastDayOfMonth())) + ".";
         enviarAdmin("rqs", texto);
     }
@@ -459,7 +517,8 @@ public class RqsService {
             }
         }
         StringBuilder sb = new StringBuilder("📋 *RQS 99 · corte em " + dia(c.corte()) + " (" + c.diasParaCorte() + " dias)*\n");
-        sb.append(c.contagem().get("JOIA")).append(" Joia · ").append(c.contagem().get("BOA")).append(" entre 7 e 8,9 · ")
+        sb.append(c.contagem().get("JOIA")).append(" Joia · ").append(c.contagem().get("NOVE")).append(" com 9+ sem o selo · ")
+                .append(c.contagem().get("BOA")).append(" entre 7 e 8,9 · ")
                 .append(c.contagem().get("ABAIXO")).append(" abaixo de 7\n");
         if (!abaixo.isEmpty()) {
             sb.append("\n*Abaixo de 7 (fora das promoções):*\n").append(String.join("\n", abaixo)).append("\n");

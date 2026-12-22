@@ -8,9 +8,10 @@ import java.util.List;
  * de 0 a 2 pontos. Vale a nota do último dia do mês; as vantagens saem no dia 1º.
  *
  * Faixas: 7 ou mais = cupom de anúncio (R$ 200 na 1ª vez, depois R$ 100) e participação nos dias de promoção da 99
- * ("Burger Day" etc.; informação do time da 99: abaixo de 7 a loja fica de fora). 9 ou mais = cupom de R$ 300 e o
- * selo Joia/Diamante, com o benefício de 5 a 10 para o cliente que avalia, pago pela 99 (informação do time da 99);
- * a Joia ainda exige todas as métricas com 1,5 ou mais e 60 pedidos finalizados em 30 dias.
+ * ("Burger Day" etc.; informação do time da 99: abaixo de 7 a loja fica de fora). 9 ou mais = cupom de R$ 300.
+ * O selo Joia/Diamante (o cliente que avalia ganha de 5 a 10, pago pela 99; informação do time da 99) exige os três
+ * requisitos de "99 Joias" no 99 Admin: nota 9 ou mais, cada métrica com 1,5 ou mais e 60 pedidos finalizados em
+ * 30 dias. Nota 9+ sem os outros dois requisitos ganha o cupom de R$ 300, mas não o selo.
  */
 public final class RqsRegras {
 
@@ -74,17 +75,41 @@ public final class RqsRegras {
 
     public static final List<Metrica> METRICAS = List.of(ONLINE, FOTOS, CANCELAMENTOS, ITENS, AVALIACAO);
 
-    /** Faixa da nota: JOIA (9+), BOA (7 a 8,9) ou ABAIXO (menos de 7). */
+    /** A faixa que vale 1,5 ponto na métrica (o mínimo de cada métrica para a Joia). */
+    public static Faixa faixaJoia(Metrica m) {
+        return m.faixas().stream().filter(f -> f.pontos().compareTo(JOIA_METRICA) == 0).findFirst().orElseThrow();
+    }
+
+    /** Faixa só pela nota (fechamento do mês, que a 99 mostra sem as métricas): NOVE (9+), BOA (7 a 8,9) ou ABAIXO. */
     public static String faixa(BigDecimal nota) {
         if (nota == null) {
             return null;
         }
-        return nota.compareTo(JOIA) >= 0 ? "JOIA" : nota.compareTo(PROMOCOES) >= 0 ? "BOA" : "ABAIXO";
+        return nota.compareTo(JOIA) >= 0 ? "NOVE" : nota.compareTo(PROMOCOES) >= 0 ? "BOA" : "ABAIXO";
+    }
+
+    /**
+     * Faixa da leitura, como o 99 Admin mostra em "99 Joias": JOIA só com os três requisitos (nota 9 ou mais, cada
+     * métrica com 1,5 ou mais e 60 pedidos finalizados em 30 dias); com nota 9+ e algum requisito faltando, NOVE
+     * (cupom de R$ 300, sem o selo); BOA (7 a 8,9); ABAIXO (menos de 7). Métrica ou pedidos não lançados: sem Joia.
+     */
+    public static String faixa(BigDecimal nota, List<BigDecimal> pontos, Integer pedidos30d) {
+        String f = faixa(nota);
+        if (!"NOVE".equals(f)) {
+            return f;
+        }
+        return todasNaJoia(pontos) && pedidos30d != null && pedidos30d >= JOIA_PEDIDOS ? "JOIA" : "NOVE";
+    }
+
+    public static boolean todasNaJoia(List<BigDecimal> pontos) {
+        return pontos != null && pontos.size() == METRICAS.size()
+                && pontos.stream().allMatch(p -> p != null && p.compareTo(JOIA_METRICA) >= 0);
     }
 
     public static int ordemFaixa(String faixa) {
         return faixa == null ? -1 : switch (faixa) {
-            case "JOIA" -> 2;
+            case "JOIA" -> 3;
+            case "NOVE" -> 2;
             case "BOA" -> 1;
             default -> 0;
         };

@@ -53,7 +53,7 @@ class RqsTest {
         assertThat(RqsRegras.AVALIACAO.pontos(d("4.5"))).isEqualByComparingTo("1.5");
         assertThat(RqsRegras.AVALIACAO.pontos(d("4.7"))).isEqualByComparingTo("2");
         assertThat(RqsRegras.AVALIACAO.pontos(d("2.9"))).isEqualByComparingTo("0");
-        assertThat(RqsRegras.faixa(d("9"))).isEqualTo("JOIA");
+        assertThat(RqsRegras.faixa(d("9"))).isEqualTo("NOVE"); // só a nota: sem os requisitos, não é Joia
         assertThat(RqsRegras.faixa(d("7"))).isEqualTo("BOA");
         assertThat(RqsRegras.faixa(d("6.5"))).isEqualTo("ABAIXO");
     }
@@ -93,6 +93,42 @@ class RqsTest {
                 null, null, null, null, null), "eu")).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> rqs.salvarLeitura(L, new RqsService.LeituraRequest(hoje, null, d("120"), null, null,
                 null, null, null, null, null), "eu")).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void joiaSoComOsTresRequisitos() {
+        jdbc.update("INSERT INTO whatsapp_grupo (nome, chat_id, todas_lojas, admin, avisar_retorno, ativo) VALUES ('Admin RQS teste', 'x@g.us', FALSE, TRUE, FALSE, TRUE)");
+        LocalDate hoje = LocalDate.now(ZoneId.of("America/Sao_Paulo"));
+        // Bravo Hamburgueria em 21/12: 9,5, todas as métricas com 1,5+ e 2478 pedidos → Joia
+        var bravo = rqs.salvarLeitura(L, new RqsService.LeituraRequest(hoje.minusDays(3), null, d("100"), d("100"), d("0.1"), d("1.1"),
+                d("4.8"), 2478, null, "ROTINA"), "robô");
+        assertThat(bravo.nota()).isEqualByComparingTo("9.5");
+        var det = rqs.detalhe(L);
+        assertThat(det.loja().faixa()).isEqualTo("JOIA");
+        assertThat(det.loja().falta()).isEqualTo("Joia garantida se mantiver até o corte");
+        assertThat(det.loja().joia()).hasSize(3).allSatisfy(r -> assertThat(r.ok()).isTrue());
+        assertThat(det.loja().joia().get(1).atual()).isEqualTo("menor: 1,5 ponto(s)");
+
+        // Placid em 21/12: 9,0 mas itens 2,3% (1 ponto) → 9+ sem o selo; avisa que perdeu a Joia
+        rqs.salvarLeitura(L, new RqsService.LeituraRequest(hoje.minusDays(2), null, d("99.6"), d("100"), d("0"), d("2.3"),
+                d("4.8"), 87, null, "ROTINA"), "robô");
+        det = rqs.detalhe(L);
+        assertThat(det.loja().faixa()).isEqualTo("NOVE");
+        assertThat(det.loja().falta()).startsWith("Cupom de R$ 300 garantido; para o selo Joia falta ")
+                .contains("itens ausentes ou incorretos abaixo de 2% (hoje 2,3%)");
+        assertThat(det.loja().joia().get(1).ok()).isFalse();
+        assertThat(det.analise()).anySatisfy(a -> assertThat(a.titulo()).isEqualTo("9 ou mais, sem o selo Joia."));
+        List<String> envios = jdbc.queryForList("SELECT corpo FROM whatsapp_envio WHERE grupo = 'Admin RQS teste'", String.class);
+        assertThat(envios).anySatisfy(t -> assertThat(t).contains("Caiu de 9,5 para *9*").contains("perdeu o selo Joia"));
+
+        // Oliva Café em 21/12: 10, mas só 30 pedidos em 30 dias → 9+ sem o selo
+        rqs.salvarLeitura(L, new RqsService.LeituraRequest(hoje.minusDays(1), null, d("98.3"), d("100"), d("0"), d("0"),
+                d("4.8"), 30, null, "ROTINA"), "robô");
+        det = rqs.detalhe(L);
+        assertThat(det.loja().faixa()).isEqualTo("NOVE");
+        assertThat(det.loja().falta()).contains("60 pedidos em 30 dias (tem 30)");
+        assertThat(det.loja().joia().get(2).atual()).isEqualTo("30 pedido(s)");
+        assertThat(rqs.carteira().contagem()).containsKey("NOVE");
     }
 
     @Test
