@@ -43,7 +43,8 @@ class RqsTest {
         assertThat(RqsRegras.ONLINE.pontos(d("97"))).isEqualByComparingTo("2");
         assertThat(RqsRegras.ONLINE.pontos(d("69.9"))).isEqualByComparingTo("0");
         assertThat(RqsRegras.FOTOS.pontos(d("100"))).isEqualByComparingTo("2");
-        assertThat(RqsRegras.FOTOS.pontos(d("94.9"))).isEqualByComparingTo("0.5");
+        assertThat(RqsRegras.FOTOS.pontos(d("94.9"))).isEqualByComparingTo("1");
+        assertThat(RqsRegras.FOTOS.pontos(d("89.9"))).isEqualByComparingTo("0.5");
         assertThat(RqsRegras.CANCELAMENTOS.pontos(d("5.3"))).isEqualByComparingTo("0.5");
         assertThat(RqsRegras.CANCELAMENTOS.pontos(d("1.0"))).isEqualByComparingTo("1.5"); // 1% não incluído no 2
         assertThat(RqsRegras.CANCELAMENTOS.pontos(d("0"))).isEqualByComparingTo("2");
