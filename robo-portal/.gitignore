@@ -1,5 +1,0 @@
-.env
-sessao*.json
-__pycache__/
-.pytest_cache/
-*.png
