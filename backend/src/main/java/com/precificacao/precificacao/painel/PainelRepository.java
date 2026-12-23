@@ -474,7 +474,7 @@ public class PainelRepository {
     /**
      * Tabelas guardadas pela chave da loja, com as outras colunas da chave primária. Quando uma operação da base
      * antiga ("bi:N") ganha vínculo com a loja do iFood, o que foi marcado ou lançado na chave antiga (alteração de
-     * cardápio, ajustes, acompanhamento, conversão/repasse manual, funil, acessos, cliente, loja inativa e vínculo
+     * cardápio, ajustes, acompanhamento, conversão/repasse manual, acessos, cliente, loja inativa e vínculo
      * da 99) passa para a loja. Se a loja já tiver o mesmo registro, o dela fica e o antigo não é apagado.
      */
     static final List<String[]> TABELAS_POR_CHAVE = List.of(
@@ -483,7 +483,6 @@ public class PainelRepository {
             new String[]{"painel_acompanhamento", "semana"},
             new String[]{"painel_acompanhamento_semana", "inicio"},
             new String[]{"painel_manual", "periodo_tipo", "data_inicio"},
-            new String[]{"painel_funil", "inicio", "fim"},
             new String[]{"usuario_loja", "usuario_id"},
             new String[]{"painel_cliente_loja", ""},
             new String[]{"painel_loja_inativa", ""},
