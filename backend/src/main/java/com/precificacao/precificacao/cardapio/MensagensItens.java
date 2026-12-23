@@ -92,6 +92,57 @@ public final class MensagensItens {
         return String.join(Mensagens.SEPARADOR, blocos);
     }
 
+    /** Item do top 5 de vendas que foi pausado. */
+    public record Campeao(String loja, Pausa pausa, ItensTop.Item top) {
+    }
+
+    private static final java.text.NumberFormat REAIS = java.text.NumberFormat.getIntegerInstance(java.util.Locale.forLanguageTag("pt-BR"));
+
+    /**
+     * Alerta sério quando um dos 5 itens mais vendidos da loja é pausado. Ex.:
+     * <pre>
+     * 🚨 *Burger Moema*
+     * ⛔ *ITEM CAMPEÃO PAUSADO:* X-Bacon Duplo
+     * (1º mais vendido, cerca de R$ 1.302 por dia · 18% das vendas no iFood)
+     * Enquanto estiver pausado, essa venda não acontece. Confira com a loja agora.
+     * </pre>
+     */
+    public static String mensagemCampeoes(List<Campeao> campeoes) {
+        Map<String, List<Campeao>> porLoja = new java.util.LinkedHashMap<>();
+        campeoes.forEach(c -> porLoja.computeIfAbsent(c.loja(), k -> new ArrayList<>()).add(c));
+        List<String> blocos = new ArrayList<>();
+        porLoja.forEach((loja, lista) -> {
+            List<String> l = new ArrayList<>();
+            l.add("🚨 *" + loja + "*");
+            lista.sort(java.util.Comparator.comparingInt(c -> c.top().posicao()));
+            if (lista.size() == 1) {
+                Campeao c = lista.get(0);
+                l.add("⛔ *ITEM CAMPEÃO PAUSADO:* " + c.pausa().nome() + contexto(c.pausa().contexto()));
+                l.add("(" + resumoTop(c.top()) + ")");
+            } else {
+                l.add("⛔ *" + lista.size() + " ITENS CAMPEÕES PAUSADOS:*");
+                lista.forEach(c -> l.add("• " + c.pausa().nome() + contexto(c.pausa().contexto()) + " (" + resumoTop(c.top()) + ")"));
+            }
+            l.add(lista.size() == 1 ? "Enquanto estiver pausado, essa venda não acontece. Confira com a loja agora."
+                    : "Enquanto estiverem pausados, essas vendas não acontecem. Confira com a loja agora.");
+            blocos.add(String.join("\n", l));
+        });
+        return String.join(Mensagens.SEPARADOR, blocos);
+    }
+
+    /** "1º mais vendido, cerca de R$ 1.302 por dia · 18% das vendas no iFood". */
+    static String resumoTop(ItensTop.Item t) {
+        StringBuilder sb = new StringBuilder(t.posicao() + "º mais vendido");
+        if (t.valorDia() != null && t.valorDia().signum() > 0) {
+            sb.append(", cerca de R$ ").append(REAIS.format(t.valorDia().setScale(0, java.math.RoundingMode.HALF_UP))).append(" por dia");
+        }
+        if (t.participacao() != null && t.participacao().signum() > 0) {
+            int pct = t.participacao().multiply(java.math.BigDecimal.valueOf(100)).setScale(0, java.math.RoundingMode.HALF_UP).intValue();
+            sb.append(" · ").append(Math.max(pct, 1)).append("% das vendas no iFood");
+        }
+        return sb.toString();
+    }
+
     private static String juntar(List<String> nomes) {
         int max = 8;
         String s = String.join(", ", nomes.subList(0, Math.min(max, nomes.size())));
