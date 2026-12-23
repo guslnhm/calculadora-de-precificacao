@@ -148,14 +148,19 @@ export function GraficoLinha({ series, rotulos, formato, altura = 200, marcas = 
             </g>
           );
         })}
-        {marcas.filter((mc) => mc.tipo !== "ajuste").map((mc) => (
-          <g key={`m${mc.indice}`}>
-            <line x1={x(mc.indice)} x2={x(mc.indice)} y1={m.t} y2={m.t + h} stroke={COR_MARCA} strokeWidth={1.5} strokeDasharray="4 3" />
-            <circle cx={x(mc.indice)} cy={m.t} r={5} fill={COR_MARCA} stroke="var(--rz-card)" strokeWidth={2}>
-              <title>{mc.rotulo}</title>
-            </circle>
-          </g>
-        ))}
+        {marcas.filter((mc) => mc.tipo !== "ajuste").map((mc, k, todas) => {
+          // duas alterações no mesmo período (iFood e 99): a segunda bolinha desce um pouco para as duas aparecerem
+          const antes = todas.slice(0, k).filter((o) => o.indice === mc.indice).length;
+          const c = mc.cor || COR_MARCA;
+          return (
+            <g key={`m${mc.indice}-${mc.plataforma || k}`}>
+              <line x1={x(mc.indice)} x2={x(mc.indice)} y1={m.t} y2={m.t + h} stroke={c} strokeWidth={1.5} strokeDasharray="4 3" />
+              <circle cx={x(mc.indice)} cy={m.t + antes * 13} r={5} fill={c} stroke="var(--rz-card)" strokeWidth={2}>
+                <title>{mc.rotulo}</title>
+              </circle>
+            </g>
+          );
+        })}
         {series.map((s) => {
           const pts = s.valores.map((v, i) => (v === null || v === undefined ? null : [x(i), y(v)]));
           let d = "";
@@ -192,7 +197,7 @@ export function GraficoLinha({ series, rotulos, formato, altura = 200, marcas = 
             ...series.map((s) => ({ rotulo: s.nome, cor: s.cor, valor: s.valores[foco] == null ? "—" : formato(s.valores[foco]) })),
             ...(extras ? extras(foco) : []),
             ...marcas.filter((mc) => mc.indice === foco && mc.tipo !== "ajuste")
-              .map((mc) => ({ rotulo: mc.rotulo, cor: COR_MARCA, marca: "alteracao", texto: mc.texto })),
+              .map((mc) => ({ rotulo: mc.rotulo, cor: mc.cor || COR_MARCA, marca: "alteracao", texto: mc.texto })),
             ...marcas.filter((mc) => mc.indice === foco && mc.tipo === "ajuste")
               .map((mc) => ({ rotulo: mc.rotulo, cor: COR_AJUSTE, marca: "ajuste", texto: mc.texto })),
           ]}

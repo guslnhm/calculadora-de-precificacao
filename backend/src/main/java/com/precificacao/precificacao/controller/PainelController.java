@@ -135,7 +135,8 @@ public class PainelController {
         return Map.of("ok", true, "periodo", p);
     }
 
-    public record AlteracaoCardapio(String chave, String periodoTipo, LocalDate inicio, boolean valor) {
+    /** plataforma: IFOOD (padrão) ou 99FOOD; as duas alterações são marcadas à parte. */
+    public record AlteracaoCardapio(String chave, String periodoTipo, LocalDate inicio, boolean valor, String plataforma) {
     }
 
     /**
@@ -151,6 +152,7 @@ public class PainelController {
         Object u = s != null ? s.nome() : http.getAttribute("usuarioNome");
         String usuario = u == null ? null : u.toString();
         boolean mensal = "MENSAL".equalsIgnoreCase(req.periodoTipo());
+        String plataforma = "99FOOD".equalsIgnoreCase(req.plataforma()) ? "99FOOD" : "IFOOD";
         java.util.List<LocalDate> semanas;
         if (!mensal) {
             semanas = java.util.List.of(req.inicio().with(java.time.temporal.TemporalAdjusters.previousOrSame(java.time.DayOfWeek.MONDAY)));
@@ -158,10 +160,10 @@ public class PainelController {
             LocalDate mes = req.inicio().withDayOfMonth(1);
             semanas = req.valor()
                     ? java.util.List.of(mes.with(java.time.temporal.TemporalAdjusters.nextOrSame(java.time.DayOfWeek.MONDAY)))
-                    : repo.semanasComAlteracao(req.chave(), mes, mes.with(java.time.temporal.TemporalAdjusters.lastDayOfMonth()));
+                    : repo.semanasComAlteracao(req.chave(), mes, mes.with(java.time.temporal.TemporalAdjusters.lastDayOfMonth()), plataforma);
         }
-        semanas.forEach(sem -> repo.marcarAlteracaoCardapio(req.chave(), sem, req.valor(), usuario));
-        return Map.of("ok", true, "semanas", semanas);
+        semanas.forEach(sem -> repo.marcarAlteracaoCardapio(req.chave(), sem, req.valor(), usuario, plataforma));
+        return Map.of("ok", true, "semanas", semanas, "plataforma", plataforma);
     }
 
     @PutMapping("/manual")

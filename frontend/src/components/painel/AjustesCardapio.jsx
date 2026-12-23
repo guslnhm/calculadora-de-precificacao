@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { hojeIso } from "./ajustes";
 import { painelApi } from "../../services/api";
-import { COR_AJUSTE, COR_MARCA, botao, caixa, campo, cor, dataCurta } from "./fmt";
+import { COR_AJUSTE, COR_ALT_99, COR_ALT_IFOOD, botao, caixa, campo, cor, dataCurta } from "./fmt";
 
 // Ajustes no cardápio: marcas menores nos gráficos do boletim (várias por período), cada uma com o dia e a
 // descrição do que a consultoria ajustou. A "alteração de cardápio" (mudança grande, recordes contam a partir
@@ -10,14 +10,20 @@ import { COR_AJUSTE, COR_MARCA, botao, caixa, campo, cor, dataCurta } from "./fm
 const MAX = 500;
 
 /** Linha de legenda das marcas, mostrada acima dos gráficos quando há alguma. */
-export function LegendaMarcas({ alteracoes, ajustes }) {
-  if (!alteracoes && !ajustes) return null;
+export function LegendaMarcas({ ifood, n99, ajustes }) {
+  if (!ifood && !n99 && !ajustes) return null;
   return (
     <div style={{ display: "flex", gap: 16, flexWrap: "wrap", fontSize: 12, color: cor.textoSuave, alignItems: "center" }}>
-      {alteracoes && (
+      {ifood && (
         <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-          <span style={{ display: "inline-block", width: 10, height: 10, borderRadius: 5, background: COR_MARCA }} />
-          Alteração de cardápio feita pela consultoria
+          <span style={{ display: "inline-block", width: 10, height: 10, borderRadius: 5, background: COR_ALT_IFOOD }} />
+          Alteração de cardápio no iFood
+        </span>
+      )}
+      {n99 && (
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+          <span style={{ display: "inline-block", width: 10, height: 10, borderRadius: 5, background: COR_ALT_99 }} />
+          Alteração de cardápio na 99
         </span>
       )}
       {ajustes && (
