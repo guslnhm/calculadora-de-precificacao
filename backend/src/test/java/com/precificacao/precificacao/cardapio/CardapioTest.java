@@ -46,6 +46,7 @@ public class CardapioTest {
     @Autowired GrupoWhatsappRepository grupos;
     @Autowired JdbcTemplate jdbc;
     @Autowired ObjectMapper mapper;
+    @Autowired ItensTop itensTop;
 
     Relogio relogio;
     ConsoleSender wpp;
@@ -100,6 +101,42 @@ public class CardapioTest {
     }
 
     // ------------------------------------------------------------------ monitor de itens
+
+    @Test
+    void itemCampeaoPausadoGeraAlertaSerioComPosicaoEValorPorDia() {
+        jdbc.update("DELETE FROM ifood_item_top");
+        jdbc.update("DELETE FROM ifood_fin_venda WHERE merchant_id = ?", LOJA);
+        MonitorProperties mcfg = new MonitorProperties(true, true, 30, 2, List.of("ERROR"), true, 30, true, List.of(),
+                4, 60, 10, "08:00");
+        IfoodProperties ifp = new IfoodProperties("", "", "http://x", "America/Sao_Paulo", 5, 4);
+        MonitorItensService comTop = new MonitorItensService(new ItensProperties(true, 10, true, true, true, 2, List.of(), "10:00", true, false),
+                mcfg, new LeitorCardapio(ifood, relogio), repo, monitorRepo, grupos,
+                new EnvioWhatsapp(mcfg, wpp, monitorRepo, relogio), relogio, ifp, itensTop);
+        comTop.ciclo(); // 1ª leitura: guarda o cardápio (preços para a estimativa)
+
+        // lido no Portal: 30 dias; o X-Bácon veio só com a quantidade → estimado pelo preço do cardápio (34,90)
+        var loja = itensTop.salvar(LOJA, new ItensTop.Leitura(java.time.LocalDate.parse("2026-10-07"), java.time.LocalDate.parse("2026-11-05"),
+                List.of(new ItensTop.ItemLido("Coca 2L", 300, new BigDecimal("2400.00")),
+                        new ItensTop.ItemLido("X-BÁCON", 120, null),
+                        new ItensTop.ItemLido("Batata", 90, new BigDecimal("1800.00")))), "teste");
+        assertThat(loja.itens()).extracting(ItensTop.Item::nome).containsExactly("X-BÁCON", "Coca 2L", "Batata");
+        assertThat(loja.itens().get(0).valor()).isEqualByComparingTo("4188.00"); // 120 × 34,90
+        assertThat(loja.itens().get(0).valorEstimado()).isTrue();
+        assertThat(loja.itens().get(0).valorDia()).isEqualByComparingTo("139.60"); // ÷ 30 dias (sem financeiro)
+
+        relogio.passar(Duration.ofMinutes(10));
+        ifood.statusItem("i-xbacon", "UNAVAILABLE");
+        comTop.ciclo();
+        assertThat(wpp.enviadas).singleElement().satisfies(m -> assertThat(m.texto())
+                .contains("🚨 *Burger Moema*")
+                .contains("⛔ *ITEM CAMPEÃO PAUSADO:* X-Bacon")
+                .contains("(1º mais vendido, cerca de R$ 140 por dia)")
+                .contains("Confira com a loja agora"));
+        // o aviso comum não repete o campeão
+        assertThat(wpp.enviadas).noneMatch(m -> m.texto().contains("Item pausado"));
+        assertThat(MensagensItens.resumoTop(new ItensTop.Item(2, "Coca 2L", 300, new BigDecimal("2400"), false,
+                new BigDecimal("1302.40"), new BigDecimal("0.183")))).isEqualTo("2º mais vendido, cerca de R$ 1.302 por dia · 18% das vendas no iFood");
+    }
 
     @Test
     void avisoNaHoraDesligadoSoRegistraAPausa() {

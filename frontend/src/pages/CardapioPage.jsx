@@ -87,6 +87,66 @@ function ParadosAgora({ onAbrir }) {
   );
 }
 
+const reais = (v) => Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
+const dataCurta = (d) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : "");
+
+/** Top 5 itens mais vendidos da loja (lidos do Portal do Parceiro): pausar um deles gera o alerta de "item campeão". */
+function TopVendidos({ merchantId }) {
+  const [loja, setLoja] = useState(undefined);
+  useEffect(() => {
+    let vivo = true;
+    cardapioApi
+      .itensTop()
+      .then((lista) => vivo && setLoja(lista.find((l) => l.merchantId === merchantId) || null))
+      .catch(() => vivo && setLoja(null));
+    return () => {
+      vivo = false;
+    };
+  }, [merchantId]);
+  if (loja === undefined) return null;
+  const itens = loja?.itens || [];
+  return (
+    <div style={{ ...s.card, marginBottom: "16px" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: "8px", flexWrap: "wrap", alignItems: "baseline" }}>
+        <h3 style={s.cardTitulo}>Top 5 mais vendidos</h3>
+        <span style={s.suave}>
+          {loja?.inicio ? `${dataCurta(loja.inicio)} a ${dataCurta(loja.fim)} · lido do Portal do iFood` : "ainda não lido do Portal do iFood"}
+        </span>
+      </div>
+      {itens.length === 0 ? (
+        <div style={s.suave}>Quando o top for lido (toda semana), pausar um desses itens manda um alerta sério no grupo.</div>
+      ) : (
+        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "14px" }}>
+          <thead>
+            <tr style={{ color: cores.cinza, fontSize: "12px", textAlign: "left" }}>
+              <th scope="col" style={{ padding: "6px 8px" }}>#</th>
+              <th scope="col" style={{ padding: "6px 8px" }}>Item</th>
+              <th scope="col" style={{ padding: "6px 8px", textAlign: "right" }}>Vendidos</th>
+              <th scope="col" style={{ padding: "6px 8px", textAlign: "right" }}>Por dia</th>
+              <th scope="col" style={{ padding: "6px 8px", textAlign: "right" }}>% das vendas</th>
+            </tr>
+          </thead>
+          <tbody>
+            {itens.map((i) => (
+              <tr key={i.posicao} style={{ borderTop: `1px solid ${cores.borda}` }}>
+                <td style={{ padding: "6px 8px", fontWeight: "bold" }}>{i.posicao}º</td>
+                <td style={{ padding: "6px 8px" }}>{i.nome}</td>
+                <td style={{ padding: "6px 8px", textAlign: "right" }}>{i.quantidade ?? "—"}</td>
+                <td style={{ padding: "6px 8px", textAlign: "right" }} title={i.valorEstimado ? "estimado: quantidade × preço do cardápio" : undefined}>
+                  {i.valorDia != null ? `${i.valorEstimado ? "~" : ""}${reais(i.valorDia)}` : "—"}
+                </td>
+                <td style={{ padding: "6px 8px", textAlign: "right" }}>
+                  {i.participacao != null ? `${Math.max(1, Math.round(Number(i.participacao) * 100))}%` : "—"}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  );
+}
+
 export default function CardapioPage() {
   const [params, setParams] = useSearchParams();
   const merchantId = params.get("loja") || "";
@@ -150,6 +210,7 @@ export default function CardapioPage() {
         </div>
       )}
 
+      {merchantId && loja && <TopVendidos merchantId={merchantId} />}
       {merchantId && loja && <CardapioLoja key={merchantId} loja={loja} onMudou={carregarLojas} />}
       {merchantId && lojas !== null && !loja && <div style={s.aviso}>Loja não encontrada.</div>}
       {!merchantId && lojas !== null && lojas.length > 0 && <ParadosAgora onAbrir={escolher} />}

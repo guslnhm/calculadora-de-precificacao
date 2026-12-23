@@ -57,10 +57,19 @@ public class MonitorItensService {
     private final EnvioWhatsapp envio;
     private final Clock clock;
     private final ZoneId zona;
+    private final ItensTop top;
 
     public MonitorItensService(ItensProperties cfg, MonitorProperties monitorCfg, LeitorCardapio leitor,
                                CardapioRepository repo, MonitorRepository monitorRepo, GrupoWhatsappRepository grupos,
                                EnvioWhatsapp envio, Clock clock, IfoodProperties ifood) {
+        this(cfg, monitorCfg, leitor, repo, monitorRepo, grupos, envio, clock, ifood, null);
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public MonitorItensService(ItensProperties cfg, MonitorProperties monitorCfg, LeitorCardapio leitor,
+                               CardapioRepository repo, MonitorRepository monitorRepo, GrupoWhatsappRepository grupos,
+                               EnvioWhatsapp envio, Clock clock, IfoodProperties ifood, ItensTop top) {
+        this.top = top;
         this.cfg = cfg;
         this.monitorCfg = monitorCfg;
         this.leitor = leitor;
@@ -233,6 +242,20 @@ public class MonitorItensService {
         if (cfg.avisarObrigatorios()) {
             enviarPorGrupo(mudancas, "itens-obrigatorio", MensagensItens::mensagemObrigatorios);
         }
+        // item do top 5 de vendas pausado: alerta sério na hora, mesmo com o aviso geral desligado
+        Map<Long, MensagensItens.Campeao> campeoes = campeoes(mudancas);
+        if (!campeoes.isEmpty()) {
+            enviarPorGrupo(mudancas, "itens-campeao", lista -> MensagensItens.mensagemCampeoes(lista.stream()
+                    .flatMap(m -> m.pausados().stream()).map(p -> campeoes.get(p.id())).filter(Objects::nonNull)
+                    .collect(java.util.stream.Collectors.toCollection(ArrayList::new))));
+            // o aviso comum não repete o item campeão
+            mudancas = mudancas.stream().map(m -> new Mudancas(m.merchantId(), m.loja(),
+                    m.pausados().stream().filter(p -> !campeoes.containsKey(p.id())).toList(), m.voltaram(),
+                    m.obrigatorios())).filter(m -> !m.vazia()).toList();
+            if (mudancas.isEmpty()) {
+                return;
+            }
+        }
         // aviso na hora desligado (MONITOR_ITENS_AVISAR_PAUSAS=false): as pausas ficam registradas e entram no resumo do dia
         if (!cfg.avisarPausas()) {
             return;
@@ -257,6 +280,27 @@ public class MonitorItensService {
                 envio.enviar("itens", g, texto);
             }
         });
+    }
+
+    /** Pausas (item pausado ou categoria inteira) de itens que estão no top 5 de vendas da loja, por id da pausa. */
+    Map<Long, MensagensItens.Campeao> campeoes(List<Mudancas> mudancas) {
+        Map<Long, MensagensItens.Campeao> out = new LinkedHashMap<>();
+        if (top == null) {
+            return out;
+        }
+        for (Mudancas m : mudancas) {
+            for (Pausa p : m.pausados()) {
+                if (!CardapioModelos.ITEM.equals(p.tipo()) || !("PAUSADO".equals(p.problema()) || "CATEGORIA".equals(p.problema()))) {
+                    continue;
+                }
+                try {
+                    top.doItem(p.merchantId(), p.nome()).ifPresent(t -> out.put(p.id(), new MensagensItens.Campeao(m.loja(), p, t)));
+                } catch (RuntimeException e) {
+                    log.warn("Top de itens de {} não lido: {}", p.merchantId(), e.getMessage());
+                }
+            }
+        }
+        return out;
     }
 
     private void enviarPorGrupo(List<Mudancas> mudancas, String tipo,
