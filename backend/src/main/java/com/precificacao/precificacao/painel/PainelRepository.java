@@ -466,6 +466,55 @@ public class PainelRepository {
                 ON CONFLICT (id_operacao) DO UPDATE SET merchant_id = EXCLUDED.merchant_id, metodo = EXCLUDED.metodo,
                     atualizado_em = EXCLUDED.atualizado_em
                 """, idOperacao, merchantId, metodo, agora);
+        if (merchantId != null) {
+            migrarChave("bi:" + idOperacao, merchantId);
+        }
+    }
+
+    /**
+     * Tabelas guardadas pela chave da loja, com as outras colunas da chave primária. Quando uma operação da base
+     * antiga ("bi:N") ganha vínculo com a loja do iFood, o que foi marcado ou lançado na chave antiga (alteração de
+     * cardápio, ajustes, acompanhamento, conversão/repasse manual, funil, acessos, cliente, loja inativa e vínculo
+     * da 99) passa para a loja. Se a loja já tiver o mesmo registro, o dela fica e o antigo não é apagado.
+     */
+    static final List<String[]> TABELAS_POR_CHAVE = List.of(
+            new String[]{"painel_alteracao_cardapio", "semana"},
+            new String[]{"painel_ajuste_cardapio"},
+            new String[]{"painel_acompanhamento", "semana"},
+            new String[]{"painel_acompanhamento_semana", "inicio"},
+            new String[]{"painel_manual", "periodo_tipo", "data_inicio"},
+            new String[]{"painel_funil", "inicio", "fim"},
+            new String[]{"usuario_loja", "usuario_id"},
+            new String[]{"painel_cliente_loja", ""},
+            new String[]{"painel_loja_inativa", ""},
+            new String[]{"food99_vinculo"});
+
+    /** Passa os registros da chave {@code de} para a chave {@code para}; devolve quantos passaram. */
+    public int migrarChave(String de, String para) {
+        if (de == null || para == null || de.equals(para)) {
+            return 0;
+        }
+        int total = 0;
+        for (String[] t : TABELAS_POR_CHAVE) {
+            String tabela = t[0];
+            String sql;
+            if (t.length == 1) {
+                // a chave não faz parte da chave primária: não há conflito
+                sql = "UPDATE " + tabela + " SET chave = ? WHERE chave = ?";
+                total += jdbc.update(sql, para, de);
+                continue;
+            }
+            StringBuilder iguais = new StringBuilder();
+            for (int i = 1; i < t.length; i++) {
+                if (!t[i].isEmpty()) {
+                    iguais.append(" AND x.").append(t[i]).append(" = ").append(tabela).append('.').append(t[i]);
+                }
+            }
+            sql = "UPDATE " + tabela + " SET chave = ? WHERE chave = ? AND NOT EXISTS (SELECT 1 FROM " + tabela
+                    + " x WHERE x.chave = ?" + iguais + ")";
+            total += jdbc.update(sql, para, de, para);
+        }
+        return total;
     }
 
     /** Vínculos manuais não são trocados pela importação automática. */

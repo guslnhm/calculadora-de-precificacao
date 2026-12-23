@@ -141,4 +141,30 @@ class NovosMentoradosTest {
         assertThat(d.leituras().get(1).titulo()).isEqualTo("Já vinha caindo.");
         assertThat(d.leituras().get(1).texto()).contains("+100,0%").contains("de 0,6% para 11,8%");
     }
+
+    @Test
+    void vinculoDaOperacaoAntigaLevaAsMarcacoesParaALoja() {
+        // a alteração foi marcada antes do vínculo, na chave da operação da base antiga (caso da Expresso 400)
+        jdbc.update("DELETE FROM painel_operacao_vinculo WHERE id_operacao = 990001");
+        jdbc.update("DELETE FROM painel_alteracao_cardapio WHERE chave = 'bi:990001'");
+        jdbc.update("DELETE FROM painel_manual WHERE chave IN ('bi:990001', ?)", B);
+        jdbc.update("INSERT INTO painel_alteracao_cardapio (chave, semana, marcado, atualizado_em) VALUES ('bi:990001', ?, TRUE, now())",
+                Date.valueOf(SEGUNDA.plusWeeks(1)));
+        jdbc.update("""
+                INSERT INTO painel_manual (chave, periodo_tipo, data_inicio, conversao, atualizado_em)
+                VALUES ('bi:990001', 'SEMANAL', ?, 0.0737, now())""", Date.valueOf(SEGUNDA));
+        assertThat(nm.lista(false)).noneMatch(r -> r.chave().equals(B));
+
+        repo.vincular(990001, B, "MANUAL", java.time.OffsetDateTime.now());
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM painel_alteracao_cardapio WHERE chave = 'bi:990001'", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT conversao FROM painel_manual WHERE chave = ? AND data_inicio = ?", BigDecimal.class,
+                B, Date.valueOf(SEGUNDA))).isEqualByComparingTo("0.0737");
+        assertThat(nm.lista(false)).anyMatch(r -> r.chave().equals(B));
+        // de novo (a importação revincula sempre): não muda nada nem dá erro
+        repo.vincular(990001, B, "MANUAL", java.time.OffsetDateTime.now());
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM painel_alteracao_cardapio WHERE chave = ?", Integer.class, B)).isEqualTo(1);
+        jdbc.update("DELETE FROM painel_operacao_vinculo WHERE id_operacao = 990001");
+        jdbc.update("DELETE FROM painel_manual WHERE chave = ?", B);
+    }
 }
