@@ -348,6 +348,10 @@ public class MonitorItensService {
         for (Pausa p : abertas) {
             porLoja.computeIfAbsent(p.merchantId(), k -> new ArrayList<>()).add(p);
         }
+        // campeões de venda (top 5) entre as pausas abertas: o resumo fala só deles e conta o resto
+        Map<Long, MensagensItens.Campeao> campeoesAbertos = campeoes(porLoja.entrySet().stream()
+                .map(e -> new Mudancas(e.getKey(), nomes.getOrDefault(e.getKey(), e.getKey()), e.getValue(), List.of()))
+                .toList());
         List<Grupo> todos = grupos.listar(true);
         Map<String, String> enviados = new LinkedHashMap<>();
         for (Grupo g : todos) {
@@ -360,7 +364,7 @@ public class MonitorItensService {
             if (doGrupo.isEmpty()) {
                 continue;
             }
-            String texto = MensagensItens.resumoDoDia(doGrupo, zona, agora());
+            String texto = MensagensItens.resumoDoDia(doGrupo, campeoesAbertos, zona, agora());
             envio.enviar("itens-resumo", g, texto);
             enviados.put(g.nome(), texto);
         }
