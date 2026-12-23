@@ -46,7 +46,87 @@ class MensagensItensTest {
         Pausa velha = item("Baguette", AGORA.minusDays(3));
         Pausa hoje = item("Croissant", AGORA.minusHours(2));
         String t = MensagensItens.resumoDoDia(java.util.Map.of("La Boulangerie 306 sul", List.of(velha, hoje)), SP, AGORA);
-        assertThat(t).isEqualTo("☀️ *Itens pausados agora* · 12/11\n\n"
-                + "⚠️ *La Boulangerie 306 sul* · 2 pausados\n• Baguette (desde 09/11)\n• Croissant (desde 17:22)");
+        assertThat(t).isEqualTo("☀️ *BOM DIA! RESUMO DOS ITENS PAUSADOS* · 12/11\n\n📊 iFood\n\n"
+                + "🥐 *LA BOULANGERIE 306 SUL*\n⏸️ *2 itens* do cardápio estão pausados.\n\n"
+                + "👉 Confiram na loja e reativem o que já der! ✅");
+    }
+
+    static Pausa itemId(long id, String nome, OffsetDateTime inicio) {
+        return new Pausa(id, "m", "c", "ITEM", nome, "DEFAULT", nome, "Lanches", "PAUSADO", null, inicio, null, false);
+    }
+
+    static ItensTop.Item top(int pos, String dia, String part) {
+        return new ItensTop.Item(pos, "x", 1, null, false, new java.math.BigDecimal(dia), new java.math.BigDecimal(part));
+    }
+
+    @Test
+    void campeoesPausadosNoFormatoDeAlerta() {
+        Pausa sanduiche = itemId(1, "Sanduíche Parma com Brie e Rúcula", AGORA);
+        Pausa croissant = itemId(2, "Croissant Francês", AGORA);
+        String t = MensagensItens.mensagemCampeoes(new ArrayList<>(List.of(
+                new MensagensItens.Campeao("Oliva Café", croissant, top(3, "33.4", "0.05")),
+                new MensagensItens.Campeao("Oliva Café", sanduiche, top(2, "36.2", "0.06")))));
+        assertThat(t).isEqualTo("""
+                🚨⛔ *ATENÇÃO! CAMPEÕES DE VENDA PAUSADOS!* ⛔🚨
+
+                📊 Alerta iFood
+                ☕ *OLIVA CAFÉ*
+                ⏸️ *2 ITENS FORA DO AR!* 😱
+
+                🥪 *Sanduíche Parma com Brie e Rúcula*
+                🥈 2º mais vendido (6% das vendas no iFood)
+                💰 Cerca de R$ 36 por dia
+
+                🥐 *Croissant Francês*
+                🥉 3º mais vendido (5% das vendas no iFood)
+                💰 Cerca de R$ 33 por dia
+
+                📉 Enquanto estiverem pausados, essas vendas não acontecem!
+
+                👉 Confiram agora e bora reativar! 🚀🔥""");
+    }
+
+    @Test
+    void resumoDoDiaFalaDosCampeoesEContaOsOutros() {
+        Pausa sanduiche = itemId(1, "Sanduíche Parma com Brie e Rúcula", AGORA.minusDays(3));
+        Pausa croissant = itemId(2, "Croissant Francês", AGORA.minusHours(2));
+        Pausa suco = itemId(3, "Suco de Laranja", AGORA.minusHours(1));
+        Pausa bolo = itemId(4, "Bolo de Cenoura", AGORA.minusHours(1));
+        String t = MensagensItens.resumoDoDia(java.util.Map.of("Oliva Café", List.of(sanduiche, croissant, suco, bolo)),
+                java.util.Map.of(1L, new MensagensItens.Campeao("Oliva Café", sanduiche, top(2, "36.2", "0.06")),
+                        2L, new MensagensItens.Campeao("Oliva Café", croissant, top(3, "33.4", "0.05"))), SP, AGORA);
+        assertThat(t).isEqualTo("""
+                ☀️ *BOM DIA! RESUMO DOS ITENS PAUSADOS* · 12/11
+
+                📊 iFood
+
+                ☕ *OLIVA CAFÉ*
+                ⛔ *2 CAMPEÕES DE VENDA PAUSADOS!* 😱
+
+                🥪 *Sanduíche Parma com Brie e Rúcula*
+                🥈 2º mais vendido (6% das vendas no iFood)
+                💰 Cerca de R$ 36 por dia
+                ⏰ Pausado desde 09/11
+
+                🥐 *Croissant Francês*
+                🥉 3º mais vendido (5% das vendas no iFood)
+                💰 Cerca de R$ 33 por dia
+                ⏰ Pausado desde 17:22
+
+                📉 Juntos, são 11% das vendas no iFood (cerca de R$ 70 por dia) parados!
+
+                ⏸️ Além disso, *2 itens* do cardápio estão pausados.
+
+                👉 Confiram na loja e bora reativar! 🚀🔥""");
+    }
+
+    @Test
+    void emojiPeloNomeDoItemEDaLoja() {
+        assertThat(MensagensItens.emojiItem("X-Bacon Duplo")).isEqualTo("🍔");
+        assertThat(MensagensItens.emojiItem("Coca-Cola Lata")).isEqualTo("🥤");
+        assertThat(MensagensItens.emojiItem("Chocolate Quente")).isEqualTo("🍫");
+        assertThat(MensagensItens.emojiItem("Coisa sem nome conhecido")).isEqualTo("🍽️");
+        assertThat(MensagensItens.emojiLoja("Pizzaria Nova Toscana")).isEqualTo("🍕");
+        assertThat(MensagensItens.emojiLoja("Loja X")).isEqualTo("🏪");
     }
 }

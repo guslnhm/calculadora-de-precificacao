@@ -128,10 +128,12 @@ public class CardapioTest {
         ifood.statusItem("i-xbacon", "UNAVAILABLE");
         comTop.ciclo();
         assertThat(wpp.enviadas).singleElement().satisfies(m -> assertThat(m.texto())
-                .contains("🚨 *Burger Moema*")
-                .contains("⛔ *ITEM CAMPEÃO PAUSADO:* X-Bacon")
-                .contains("(1º mais vendido, cerca de R$ 140 por dia)")
-                .contains("Confira com a loja agora"));
+                .startsWith("🚨⛔ *ATENÇÃO! CAMPEÃO DE VENDA PAUSADO!* ⛔🚨")
+                .contains("🍔 *BURGER MOEMA*")
+                .contains("⏸️ *1 ITEM FORA DO AR!* 😱")
+                .contains("🍔 *X-Bacon*\n🥇 1º mais vendido")
+                .contains("💰 Cerca de R$ 140 por dia")
+                .endsWith("👉 Confiram agora e bora reativar! 🚀🔥"));
         // o aviso comum não repete o campeão
         assertThat(wpp.enviadas).noneMatch(m -> m.texto().contains("Item pausado"));
         assertThat(MensagensItens.resumoTop(new ItensTop.Item(2, "Coca 2L", 300, new BigDecimal("2400"), false,

@@ -99,35 +99,186 @@ public final class MensagensItens {
     private static final java.text.NumberFormat REAIS = java.text.NumberFormat.getIntegerInstance(java.util.Locale.forLanguageTag("pt-BR"));
 
     /**
-     * Alerta sério quando um dos 5 itens mais vendidos da loja é pausado. Ex.:
+     * Alerta sério quando um dos 5 itens mais vendidos da loja é pausado: bem espaçado e com emojis, para chamar
+     * atenção no grupo. Ex.:
      * <pre>
-     * 🚨 *Burger Moema*
-     * ⛔ *ITEM CAMPEÃO PAUSADO:* X-Bacon Duplo
-     * (1º mais vendido, cerca de R$ 1.302 por dia · 18% das vendas no iFood)
-     * Enquanto estiver pausado, essa venda não acontece. Confira com a loja agora.
+     * 🚨⛔ *ATENÇÃO! CAMPEÕES DE VENDA PAUSADOS!* ⛔🚨
+     *
+     * 📊 Alerta iFood
+     * ☕ *OLIVA CAFÉ*
+     * ⏸️ *2 ITENS FORA DO AR!* 😱
+     *
+     * 🥪 *Sanduíche Parma com Brie e Rúcula*
+     * 🥈 2º mais vendido (6% das vendas no iFood)
+     * 💰 Cerca de R$ 36 por dia
+     *
+     * 🥐 *Croissant Francês*
+     * 🥉 3º mais vendido (5% das vendas no iFood)
+     * 💰 Cerca de R$ 33 por dia
+     *
+     * 📉 Enquanto estiverem pausados, essas vendas não acontecem!
+     *
+     * 👉 Confiram agora e bora reativar! 🚀🔥
      * </pre>
      */
     public static String mensagemCampeoes(List<Campeao> campeoes) {
+        Map<String, List<Campeao>> porLoja = porLoja(campeoes);
+        int total = porLoja.values().stream().mapToInt(List::size).sum();
+        if (total == 0) {
+            return "";
+        }
+        boolean um = total == 1;
+        List<String> l = new ArrayList<>();
+        l.add(um ? "🚨⛔ *ATENÇÃO! CAMPEÃO DE VENDA PAUSADO!* ⛔🚨" : "🚨⛔ *ATENÇÃO! CAMPEÕES DE VENDA PAUSADOS!* ⛔🚨");
+        l.add("");
+        l.add("📊 Alerta iFood");
+        boolean primeira = true;
+        for (Map.Entry<String, List<Campeao>> e : porLoja.entrySet()) {
+            if (!primeira) {
+                l.add("");
+            }
+            primeira = false;
+            int n = e.getValue().size();
+            l.add(emojiLoja(e.getKey()) + " *" + maiusculas(e.getKey()) + "*");
+            l.add("⏸️ *" + n + (n == 1 ? " ITEM FORA DO AR!*" : " ITENS FORA DO AR!*") + " 😱");
+            for (Campeao c : e.getValue()) {
+                l.add("");
+                blocoCampeao(l, c, null, null);
+            }
+        }
+        l.add("");
+        l.add(um ? "📉 Enquanto estiver pausado, essa venda não acontece!"
+                : "📉 Enquanto estiverem pausados, essas vendas não acontecem!");
+        l.add("");
+        l.add("👉 Confiram agora e bora reativar! 🚀🔥");
+        return String.join("\n", l);
+    }
+
+    /** Campeões agrupados por loja, na ordem em que chegaram, e cada loja do 1º para o 5º mais vendido. */
+    private static Map<String, List<Campeao>> porLoja(List<Campeao> campeoes) {
         Map<String, List<Campeao>> porLoja = new java.util.LinkedHashMap<>();
         campeoes.forEach(c -> porLoja.computeIfAbsent(c.loja(), k -> new ArrayList<>()).add(c));
-        List<String> blocos = new ArrayList<>();
-        porLoja.forEach((loja, lista) -> {
-            List<String> l = new ArrayList<>();
-            l.add("🚨 *" + loja + "*");
-            lista.sort(java.util.Comparator.comparingInt(c -> c.top().posicao()));
-            if (lista.size() == 1) {
-                Campeao c = lista.get(0);
-                l.add("⛔ *ITEM CAMPEÃO PAUSADO:* " + c.pausa().nome() + contexto(c.pausa().contexto()));
-                l.add("(" + resumoTop(c.top()) + ")");
-            } else {
-                l.add("⛔ *" + lista.size() + " ITENS CAMPEÕES PAUSADOS:*");
-                lista.forEach(c -> l.add("• " + c.pausa().nome() + contexto(c.pausa().contexto()) + " (" + resumoTop(c.top()) + ")"));
+        porLoja.values().forEach(lista -> lista.sort(java.util.Comparator.comparingInt(c -> c.top().posicao())));
+        return porLoja;
+    }
+
+    /** "🥪 *Nome*", "🥈 2º mais vendido (6% das vendas no iFood)", "💰 Cerca de R$ 36 por dia" e, se vier, desde quando. */
+    private static void blocoCampeao(List<String> l, Campeao c, java.time.LocalDate hoje, ZoneId zona) {
+        ItensTop.Item t = c.top();
+        l.add(emojiItem(c.pausa().nome()) + " *" + c.pausa().nome() + "*" + contexto(c.pausa().contexto()));
+        Integer pct = porcentagem(t.participacao());
+        l.add(medalha(t.posicao()) + " " + t.posicao() + "º mais vendido" + (pct == null ? "" : " (" + pct + "% das vendas no iFood)"));
+        if (t.valorDia() != null && t.valorDia().signum() > 0) {
+            l.add("💰 Cerca de R$ " + REAIS.format(t.valorDia().setScale(0, java.math.RoundingMode.HALF_UP)) + " por dia");
+        }
+        if (hoje != null && c.pausa().inicio() != null) {
+            java.time.ZonedDateTime z = c.pausa().inicio().atZoneSameInstant(zona);
+            l.add("⏰ Pausado desde " + (z.toLocalDate().equals(hoje) ? z.format(HH_MM)
+                    : z.format(DateTimeFormatter.ofPattern("dd/MM"))));
+        }
+    }
+
+    private static Integer porcentagem(java.math.BigDecimal participacao) {
+        if (participacao == null || participacao.signum() <= 0) {
+            return null;
+        }
+        int pct = participacao.multiply(java.math.BigDecimal.valueOf(100)).setScale(0, java.math.RoundingMode.HALF_UP).intValue();
+        return Math.max(pct, 1);
+    }
+
+    static String medalha(int posicao) {
+        return switch (posicao) {
+            case 1 -> "🥇";
+            case 2 -> "🥈";
+            case 3 -> "🥉";
+            default -> "🏅";
+        };
+    }
+
+    private static String maiusculas(String s) {
+        return s == null ? "" : s.toUpperCase(java.util.Locale.forLanguageTag("pt-BR"));
+    }
+
+    /** Palavra (começo de palavra, sem acento) → emoji. A primeira que aparecer no nome vale. */
+    private static final String[][] EMOJIS_ITEM = {
+            {"🍕", "pizza", "calzone"},
+            {"🍔", "burger", "hamburg", "x-", "smash", "cheddar burger"},
+            {"🌭", "hot dog", "hotdog", "cachorro", "dog"},
+            {"🍟", "batata", "fritas", "fritinha"},
+            {"🥪", "sanduiche", "sandu", "misto", "bauru", "lanche", "club"},
+            {"🥖", "baguet"},
+            {"🥐", "croissant", "folhado"},
+            {"🍞", "pao", "paes", "brioche", "torrada"},
+            {"🍧", "acai", "cupuacu"},
+            {"🍦", "sorvete", "milk", "shake", "picole", "gelato"},
+            {"☕", "cafe", "cappuc", "capuc", "espresso", "expresso", "latte", "mocha", "machiato", "macchiato"},
+            {"🧃", "suco", "limonada"},
+            {"🥤", "refri", "coca", "guarana", "pepsi", "soda", "fanta", "sprite", "lata"},
+            {"🍺", "cerveja", "chopp", "chope", "heineken", "brahma", "skol"},
+            {"💧", "agua"},
+            {"🍣", "sushi", "temaki", "sashimi", "uramaki", "hot roll", "hossomaki", "niguiri", "joe", "combinado", "poke"},
+            {"🍜", "yakisoba", "lamen", "ramen", "udon"},
+            {"🍝", "macarr", "massa", "espaguete", "spaghetti", "lasanha", "nhoque", "talharim", "penne", "fettuccine", "risoto"},
+            {"🍗", "frango", "chicken", "asa", "asinha", "coxa", "sobrecoxa", "coxinha", "nugget"},
+            {"🥩", "carne", "picanha", "bife", "costela", "churrasco", "espeto", "file", "maminha", "alcatra", "fraldinha", "parmegiana"},
+            {"🐟", "peixe", "tilapia", "salmao", "atum"},
+            {"🍤", "camarao"},
+            {"🥗", "salada", "bowl"},
+            {"🌮", "taco", "nacho", "quesadilla"},
+            {"🌯", "wrap", "burrito"},
+            {"🍰", "bolo", "torta", "cheesecake", "fatia"},
+            {"🍫", "brownie", "chocolate", "brigadeiro", "nutella"},
+            {"🍮", "pudim", "doce", "sobremesa", "mousse", "pave"},
+            {"🍪", "cookie", "biscoito"},
+            {"🍩", "donut", "rosquinha", "sonho"},
+            {"🥞", "tapioca", "crepe", "panqueca", "waffle"},
+            {"🍳", "ovo", "omelete", "omelet"},
+            {"🧀", "queijo", "pao de queijo"},
+            {"🥟", "pastel", "empada", "empanada", "gyoza", "guioza"},
+            {"🫓", "esfiha", "esfirra", "beirute"},
+            {"🍱", "combo", "kit", "box"},
+            {"🍛", "strogonoff", "estrogonofe", "prato", "marmita", "executivo", "pf", "feijoada", "arroz", "parmegiana"},
+    };
+
+    private static final String[][] EMOJIS_LOJA = {
+            {"🥐", "boulangerie", "padaria", "panificadora", "confeitaria"},
+            {"☕", "cafe", "coffee", "cafeteria"},
+            {"🍕", "pizz"},
+            {"🍔", "burger", "hamburg", "lanchonete"},
+            {"🍧", "acai"},
+            {"🍣", "sushi", "japa", "temak", "oriental"},
+            {"🔥", "brasa", "grill", "churras", "espeto"},
+            {"🌭", "dog"},
+            {"🍦", "sorvet", "gelato"},
+    };
+
+    static String emojiItem(String nome) {
+        return emoji(nome, EMOJIS_ITEM, "🍽️");
+    }
+
+    static String emojiLoja(String nome) {
+        String e = emoji(nome, EMOJIS_LOJA, null);
+        return e != null ? e : emoji(nome, EMOJIS_ITEM, "🏪");
+    }
+
+    private static String emoji(String nome, String[][] tabela, String padrao) {
+        if (nome == null) {
+            return padrao;
+        }
+        String n = " " + java.text.Normalizer.normalize(nome, java.text.Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "").toLowerCase(java.util.Locale.ROOT);
+        for (String[] linha : tabela) {
+            for (int i = 1; i < linha.length; i++) {
+                int k = n.indexOf(linha[i]);
+                while (k >= 0) {
+                    if (!Character.isLetterOrDigit(n.charAt(k - 1))) {
+                        return linha[0];
+                    }
+                    k = n.indexOf(linha[i], k + 1);
+                }
             }
-            l.add(lista.size() == 1 ? "Enquanto estiver pausado, essa venda não acontece. Confira com a loja agora."
-                    : "Enquanto estiverem pausados, essas vendas não acontecem. Confira com a loja agora.");
-            blocos.add(String.join("\n", l));
-        });
-        return String.join(Mensagens.SEPARADOR, blocos);
+        }
+        return padrao;
     }
 
     /** "1º mais vendido, cerca de R$ 1.302 por dia · 18% das vendas no iFood". */
@@ -184,29 +335,101 @@ public final class MensagensItens {
         return String.join(Mensagens.SEPARADOR, blocos);
     }
 
+    /** Resumo do início do dia sem o ranking de mais vendidos (só a contagem de pausados). */
+    public static String resumoDoDia(Map<String, List<Pausa>> porLoja, ZoneId zona, OffsetDateTime agora) {
+        return resumoDoDia(porLoja, Map.of(), zona, agora);
+    }
+
     /**
-     * Resumo do início do dia: o que está pausado agora em cada loja do grupo.
+     * Resumo do início do dia: em cada loja do grupo, os campeões de venda (top 5) que estão pausados, quanto eles
+     * representam, e quantos outros itens estão pausados. Ex.:
      * <pre>
-     * ☀️ *Itens pausados agora* · 18/11
+     * ☀️ *BOM DIA! RESUMO DOS ITENS PAUSADOS* · 18/11
      *
-     * ⚠️ *Burger Moema* · 2 pausados
-     * • X-Bacon (desde 15/11)
-     * • Bebidas (categoria inteira)
+     * 📊 iFood
+     *
+     * ☕ *OLIVA CAFÉ*
+     * ⛔ *2 CAMPEÕES DE VENDA PAUSADOS!* 😱
+     *
+     * 🥪 *Sanduíche Parma com Brie e Rúcula*
+     * 🥈 2º mais vendido (6% das vendas no iFood)
+     * 💰 Cerca de R$ 36 por dia
+     * ⏰ Pausado desde 15/11
+     *
+     * 🥐 *Croissant Francês*
+     * 🥉 3º mais vendido (5% das vendas no iFood)
+     * 💰 Cerca de R$ 33 por dia
+     * ⏰ Pausado desde 07:40
+     *
+     * 📉 Juntos, são 11% das vendas no iFood (cerca de R$ 69 por dia) parados!
+     *
+     * ⏸️ Além disso, *4 itens* do cardápio estão pausados.
+     *
+     * 👉 Confiram na loja e bora reativar! 🚀🔥
      * </pre>
      */
-    public static String resumoDoDia(Map<String, List<Pausa>> porLoja, ZoneId zona, OffsetDateTime agora) {
+    public static String resumoDoDia(Map<String, List<Pausa>> porLoja, Map<Long, Campeao> campeoes, ZoneId zona,
+                                     OffsetDateTime agora) {
         java.time.LocalDate hoje = agora.atZoneSameInstant(zona).toLocalDate();
-        List<String> blocos = new ArrayList<>();
-        blocos.add("☀️ *Itens pausados agora* · " + hoje.format(DateTimeFormatter.ofPattern("dd/MM")));
+        List<String> l = new ArrayList<>();
+        l.add("☀️ *BOM DIA! RESUMO DOS ITENS PAUSADOS* · " + hoje.format(DateTimeFormatter.ofPattern("dd/MM")));
+        l.add("");
+        l.add("📊 iFood");
         porLoja.entrySet().stream().sorted(Map.Entry.comparingByKey()).forEach(e -> {
-            List<String> l = new ArrayList<>();
-            List<String> nomes = new ArrayList<>(new LinkedHashSet<>(e.getValue().stream()
-                    .map(p -> nomeCurto(p) + contexto(p.contexto()) + desde(p.inicio(), hoje, zona)).toList()));
-            l.add("⚠️ *" + e.getKey() + "* · " + nomes.size() + (nomes.size() == 1 ? " pausado" : " pausados"));
-            nomes.forEach(n -> l.add("• " + n));
-            blocos.add(String.join("\n", l));
+            List<Campeao> tops = new ArrayList<>(new java.util.LinkedHashMap<>(e.getValue().stream()
+                    .filter(p -> campeoes.containsKey(p.id()))
+                    .collect(java.util.stream.Collectors.toMap(p -> campeoes.get(p.id()).top().posicao(),
+                            p -> new Campeao(e.getKey(), p, campeoes.get(p.id()).top()), (x, y) -> x,
+                            java.util.LinkedHashMap::new))).values());
+            tops.sort(java.util.Comparator.comparingInt(c -> c.top().posicao()));
+            int outros = new LinkedHashSet<>(e.getValue().stream().filter(p -> !campeoes.containsKey(p.id()))
+                    .map(p -> p.tipo() + "|" + (p.nome() == null ? p.categoria() : p.nome())).toList()).size();
+            l.add("");
+            l.add(emojiLoja(e.getKey()) + " *" + maiusculas(e.getKey()) + "*");
+            if (!tops.isEmpty()) {
+                l.add(tops.size() == 1 ? "⛔ *1 CAMPEÃO DE VENDA PAUSADO!* 😱" : "⛔ *" + tops.size() + " CAMPEÕES DE VENDA PAUSADOS!* 😱");
+                for (Campeao c : tops) {
+                    l.add("");
+                    blocoCampeao(l, c, hoje, zona);
+                }
+                l.add("");
+                l.add(somaCampeoes(tops));
+            }
+            if (outros > 0) {
+                if (!tops.isEmpty()) {
+                    l.add("");
+                }
+                l.add("⏸️ " + (tops.isEmpty() ? "" : "Além disso, ") + "*" + outros
+                        + (outros == 1 ? " item* do cardápio está pausado." : " itens* do cardápio estão pausados."));
+            }
+            l.add("");
+            l.add(tops.isEmpty() ? "👉 Confiram na loja e reativem o que já der! ✅" : "👉 Confiram na loja e bora reativar! 🚀🔥");
         });
-        return String.join(Mensagens.SEPARADOR, blocos);
+        return String.join("\n", l);
+    }
+
+    /** "📉 Juntos, são 11% das vendas no iFood (cerca de R$ 69 por dia) parados!" ou, com um só, a frase no singular. */
+    private static String somaCampeoes(List<Campeao> tops) {
+        java.math.BigDecimal part = java.math.BigDecimal.ZERO;
+        java.math.BigDecimal dia = java.math.BigDecimal.ZERO;
+        for (Campeao c : tops) {
+            if (c.top().participacao() != null) {
+                part = part.add(c.top().participacao());
+            }
+            if (c.top().valorDia() != null) {
+                dia = dia.add(c.top().valorDia());
+            }
+        }
+        Integer pct = porcentagem(part);
+        String valor = dia.signum() > 0 ? "cerca de R$ " + REAIS.format(dia.setScale(0, java.math.RoundingMode.HALF_UP)) + " por dia" : null;
+        if (tops.size() == 1) {
+            return "📉 Enquanto estiver pausado, essa venda não acontece!";
+        }
+        if (pct == null && valor == null) {
+            return "📉 Enquanto estiverem pausados, essas vendas não acontecem!";
+        }
+        return "📉 Juntos, são " + (pct != null ? pct + "% das vendas no iFood" + (valor != null ? " (" + valor + ")" : "") : valor)
+                + " parados!";
     }
 
     private static String desde(OffsetDateTime inicio, java.time.LocalDate hoje, ZoneId zona) {
