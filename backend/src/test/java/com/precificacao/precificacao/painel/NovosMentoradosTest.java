@@ -167,4 +167,26 @@ class NovosMentoradosTest {
         jdbc.update("DELETE FROM painel_operacao_vinculo WHERE id_operacao = 990001");
         jdbc.update("DELETE FROM painel_manual WHERE chave = ?", B);
     }
+
+    @Test
+    void alteracaoDaNoveNoveNaoContaComoDoIfood() {
+        // marca só na 99: a loja não entra em novos mentorados (que olha o iFood)
+        repo.marcarAlteracaoCardapio(B, SEGUNDA.plusWeeks(1), true, "eu", "99FOOD");
+        assertThat(nm.lista(false)).noneMatch(r -> r.chave().equals(B));
+        var porPlat = repo.alteracoesCardapio(B, "SEMANAL", SEGUNDA, SEGUNDA.plusWeeks(2));
+        assertThat(porPlat.get(SEGUNDA.plusWeeks(1))).containsExactly("99FOOD");
+
+        // a do iFood na mesma semana fica ao lado da da 99, sem apagar
+        repo.marcarAlteracaoCardapio(B, SEGUNDA.plusWeeks(1), true, "eu", "IFOOD");
+        assertThat(repo.alteracoesCardapio(B, "SEMANAL", SEGUNDA, SEGUNDA.plusWeeks(2)).get(SEGUNDA.plusWeeks(1)))
+                .containsExactly("99FOOD", "IFOOD");
+        assertThat(nm.lista(false)).anyMatch(r -> r.chave().equals(B));
+
+        // desmarcar a da 99 não mexe na do iFood
+        repo.marcarAlteracaoCardapio(B, SEGUNDA.plusWeeks(1), false, "eu", "99FOOD");
+        assertThat(repo.alteracoesCardapio(B, "SEMANAL", SEGUNDA, SEGUNDA.plusWeeks(2)).get(SEGUNDA.plusWeeks(1)))
+                .containsExactly("IFOOD");
+        assertThat(repo.semanasComAlteracao(B, SEGUNDA, SEGUNDA.plusWeeks(2), "99FOOD")).isEmpty();
+        jdbc.update("DELETE FROM painel_alteracao_cardapio WHERE chave = ?", B);
+    }
 }

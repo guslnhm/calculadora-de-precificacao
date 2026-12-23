@@ -3,7 +3,7 @@ import { painelApi } from "../../services/api";
 import { dataHora } from "../monitor/ui";
 import { Cartao, Selo } from "./Carteira";
 import { botao, caixa, campo, cor, corPlataforma, dataCurta, inteiro, minutos, nomePlataforma, percentual, reais, reaisCurto,
-  rotuloPeriodo, seloPlataforma, variacao } from "./fmt";
+  rotuloPeriodo, seloPlataforma, variacao, COR_ALT_IFOOD, COR_ALT_99 } from "./fmt";
 import { GraficoBarras, GraficoLinha, MapaCalor } from "./Graficos";
 import { SuperLoja } from "./SeloSuper";
 import { BlocoAjustes, LegendaMarcas } from "./AjustesCardapio";
@@ -290,9 +290,15 @@ function Lancamento({ dados, onSalvo }) {
   );
 }
 
-/** Marca rápida: houve alteração de cardápio (preço, item novo/removido, nome, descrição ou foto) no período. */
-function AlteracaoCardapio({ dados, onSalvo }) {
-  const atual = !!(dados.serie || []).find((s) => s.periodo?.inicio === dados.periodo.inicio)?.alteracaoCardapio;
+/**
+ * Marca rápida: houve alteração de cardápio (preço, item novo/removido, nome, descrição ou foto) no período,
+ * separada por plataforma: a do iFood (vermelha) e a da 99 (amarela) são marcadas à parte.
+ */
+function AlteracaoCardapio({ dados, plataforma, onSalvo }) {
+  const ponto = (dados.serie || []).find((s) => s.periodo?.inicio === dados.periodo.inicio);
+  const ifood = plataforma === "IFOOD";
+  const atual = !!(ifood ? ponto?.alteracaoIfood : ponto?.alteracao99);
+  const corMarca = ifood ? COR_ALT_IFOOD : COR_ALT_99;
   const [marcado, setMarcado] = useState(atual);
   const [msg, setMsg] = useState("");
 
@@ -301,7 +307,7 @@ function AlteracaoCardapio({ dados, onSalvo }) {
     setMarcado(novo);
     setMsg("salvando…");
     try {
-      await painelApi.alteracaoCardapio({ chave: dados.chave, periodoTipo: dados.periodo.tipo, inicio: dados.periodo.inicio, valor: novo });
+      await painelApi.alteracaoCardapio({ chave: dados.chave, periodoTipo: dados.periodo.tipo, inicio: dados.periodo.inicio, valor: novo, plataforma });
       setMsg("salvo");
       setTimeout(() => onSalvo?.(), 2500);
     } catch (e) {
@@ -311,12 +317,15 @@ function AlteracaoCardapio({ dados, onSalvo }) {
   }
 
   return (
-    <label title="Preço, item novo ou removido, nome, descrição ou foto. Os recordes passam a contar a partir desta semana."
+    <label title={ifood
+             ? "Preço, item novo ou removido, nome, descrição ou foto no iFood. Os recordes e o acompanhamento de novos mentorados contam a partir desta semana."
+             : "Preço, item novo ou removido, nome, descrição ou foto na 99."}
            style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 13, cursor: "pointer",
-                    padding: "3px 10px", borderRadius: 999, border: `1px solid ${marcado ? cor.destaque : cor.borda}`,
-                    background: marcado ? cor.campo : "transparent", marginLeft: "auto" }}>
-      <input type="checkbox" checked={marcado} onChange={trocar} style={{ margin: 0 }} />
-      🔧 Alteração de cardápio {dados.periodo.tipo === "MENSAL" ? "neste mês" : "nesta semana"}
+                    padding: "3px 10px", borderRadius: 999, border: `1px solid ${marcado ? corMarca : cor.borda}`,
+                    background: marcado ? cor.campo : "transparent" }}>
+      <input type="checkbox" checked={marcado} onChange={trocar} style={{ margin: 0, accentColor: corMarca }} />
+      <span aria-hidden="true" style={{ width: 9, height: 9, borderRadius: 5, background: corMarca, display: "inline-block" }} />
+      Alteração de cardápio {ifood ? "iFood" : "99"} {dados.periodo.tipo === "MENSAL" ? "neste mês" : "nesta semana"}
       {msg && <span style={{ fontSize: 11, color: cor.textoSuave }}>{msg}</span>}
     </label>
   );
@@ -419,9 +428,11 @@ export default function BoletimLoja({ dados, onAtualizar, somenteLeitura = false
   const serie = dados.serie || [];
   const rotulos = serie.map((s) => rotuloPeriodo(s.periodo, true));
   const val = (f) => serie.map((s) => (s.metricas ? s.metricas[f] ?? null : null));
-  const marcasCardapio = serie
-    .map((s, i) => (s.alteracaoCardapio ? { indice: i, rotulo: "Alteração de cardápio" } : null))
-    .filter(Boolean);
+  // alteração de cardápio por plataforma: vermelha (iFood) e amarela (99)
+  const marcasCardapio = serie.flatMap((s, i) => [
+    s.alteracaoIfood ? { indice: i, rotulo: "Alteração de cardápio no iFood", cor: COR_ALT_IFOOD, plataforma: "IFOOD" } : null,
+    s.alteracao99 ? { indice: i, rotulo: "Alteração de cardápio na 99", cor: COR_ALT_99, plataforma: "99FOOD" } : null,
+  ]).filter(Boolean);
   // ajustes no cardápio (só equipe): marcas menores, várias por período, com a descrição no tooltip
   const marcasAjuste = marcasDeAjustes(serie, ajustes);
   const marcas = [...marcasCardapio, ...marcasAjuste];
@@ -468,8 +479,13 @@ export default function BoletimLoja({ dados, onAtualizar, somenteLeitura = false
         {filtro !== "TODAS" && <span style={{ fontSize: 12, color: cor.textoSuave }}>mostrando só {nomePlataforma(filtro)}</span>}
         <Selo fonte={a.fonte} />
         <span style={{ color: cor.textoSuave, fontSize: 13 }}>Período: {rotuloPeriodo(dados.periodo)}</span>
-        {!somenteLeitura && !grupo && !so99 && dados.periodo?.inicio && (
-          <AlteracaoCardapio key={`${dados.chave}-${dados.periodo.tipo}-${dados.periodo.inicio}`} dados={dados} onSalvo={onAtualizar} />
+        {!somenteLeitura && !grupo && dados.periodo?.inicio && (
+          <span style={{ display: "inline-flex", gap: 8, flexWrap: "wrap", marginLeft: "auto" }}>
+            {(plats.length ? plats : ["IFOOD"]).filter((p) => p === "IFOOD" || p === "99FOOD").map((p) => (
+              <AlteracaoCardapio key={`${dados.chave}-${dados.periodo.tipo}-${dados.periodo.inicio}-${p}`} dados={dados}
+                                 plataforma={p} onSalvo={onAtualizar} />
+            ))}
+          </span>
         )}
       </div>
       {grupo && verLojas && (
@@ -540,7 +556,8 @@ export default function BoletimLoja({ dados, onAtualizar, somenteLeitura = false
         <BlocoAjustes key={`aj-${dados.chave}`} chave={dados.chave} periodo={dados.periodo} de={deAjustes}
                       ajustes={ajustes} onMudou={recarregarAjustes} podeLancar={!grupo} />
       )}
-      <LegendaMarcas alteracoes={marcasCardapio.length > 0} ajustes={marcasAjuste.length > 0} />
+      <LegendaMarcas ifood={marcasCardapio.some((m) => m.plataforma === "IFOOD")}
+                     n99={marcasCardapio.some((m) => m.plataforma === "99FOOD")} ajustes={marcasAjuste.length > 0} />
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(380px, 100%), 1fr))", gap: 16 }}>
         <Bloco titulo="Faturamento" subtitulo={`últimos ${serie.length} períodos`}
                direita={<span style={{ fontSize: 12, color: cor.textoSuave }}>média {reaisCurto(rec.mediaFaturamento)} · recorde {reaisCurto(rec.recordeFaturamento)}</span>}>

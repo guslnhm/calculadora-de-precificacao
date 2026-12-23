@@ -18,6 +18,10 @@ export const cor = {
 /** Cor das marcas verticais nos gráficos (alteração de cardápio): neutra, para não confundir com as séries. */
 export const COR_MARCA = cor.texto;
 
+/** Alteração de cardápio por plataforma: vermelha no iFood, amarela na 99 (marcas e botões do boletim). */
+export const COR_ALT_IFOOD = "#D93025";
+export const COR_ALT_99 = "#E0A800";
+
 /** Cor dos ajustes no cardápio (marcas menores): roxo, longe das cores das séries (azul, laranja, marrom). */
 export const COR_AJUSTE = "#7B5EA7";
 

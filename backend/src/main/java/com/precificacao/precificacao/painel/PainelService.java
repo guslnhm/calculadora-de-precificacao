@@ -197,8 +197,13 @@ public class PainelService {
                            Map<String, Object> atualizacao) {
     }
 
+    /**
+     * alteracaoCardapio = houve alteração em alguma plataforma; alteracaoIfood e alteracao99 dizem em qual
+     * (marcas vermelha e amarela nos gráficos do boletim).
+     */
     public record PontoSerie(Periodo periodo, Metricas metricas, boolean alteracaoCardapio,
-                             BigDecimal faturamentoIfood, BigDecimal faturamento99, Pronto pronto) {
+                             BigDecimal faturamentoIfood, BigDecimal faturamento99, Pronto pronto,
+                             boolean alteracaoIfood, boolean alteracao99) {
     }
 
     /** Um dia do período: pedidos/faturamento conforme o filtro, mais a divisão por plataforma. */
@@ -380,13 +385,15 @@ public class PainelService {
         Map<Periodo, Map<String, Metricas[]>> porPlat = calcularPorPlataforma(periodos, chave);
         Map<Periodo, Map<String, Metricas>> calc = escolher(porPlat, f);
         List<PontoSerie> serie = new ArrayList<>();
-        java.util.Set<LocalDate> alteracoes = repo.alteracoesCardapio(chave, p.tipo(), periodos.get(0).inicio(), p.inicio());
+        Map<LocalDate, java.util.Set<String>> alteracoes = repo.alteracoesCardapio(chave, p.tipo(), periodos.get(0).inicio(), p.inicio());
         for (Periodo q : periodos) {
             Metricas[] mp = porPlat.get(q).get(chave);
-            serie.add(new PontoSerie(q, calc.get(q).get(chave), alteracoes.contains(q.inicio()),
+            java.util.Set<String> alt = alteracoes.getOrDefault(q.inicio(), java.util.Set.of());
+            serie.add(new PontoSerie(q, calc.get(q).get(chave), !alt.isEmpty(),
                     mp == null || mp[0] == null ? null : mp[0].faturamento(),
                     mp == null || mp[1] == null ? null : mp[1].faturamento(),
-                    chave.startsWith("bi:") ? null : Pronto.de(prontos(List.of(chave), q, f).get(chave))));
+                    chave.startsWith("bi:") ? null : Pronto.de(prontos(List.of(chave), q, f).get(chave)),
+                    alt.contains(IFOOD), alt.contains(FOOD99)));
         }
         Metricas[] atuais = porPlat.get(p).get(chave);
         Map<String, Metricas> porPlataforma = new LinkedHashMap<>();
@@ -470,7 +477,8 @@ public class PainelService {
                     pts.stream().anyMatch(PontoSerie::alteracaoCardapio),
                     pts.stream().map(PontoSerie::faturamentoIfood).reduce(null, PainelService::soma),
                     pts.stream().map(PontoSerie::faturamento99).reduce(null, PainelService::soma),
-                    Pronto.somar(pts.stream().map(PontoSerie::pronto).toList())));
+                    Pronto.somar(pts.stream().map(PontoSerie::pronto).toList()),
+                    pts.stream().anyMatch(PontoSerie::alteracaoIfood), pts.stream().anyMatch(PontoSerie::alteracao99)));
         }
         Map<LocalDate, List<DiaLoja>> porDia = new java.util.TreeMap<>();
         ls.forEach(l -> l.dias().forEach(d -> porDia.computeIfAbsent(d.dia(), x -> new ArrayList<>()).add(d)));
