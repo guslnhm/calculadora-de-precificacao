@@ -132,12 +132,12 @@ public class CardapioTest {
                 .contains("🍔 *BURGER MOEMA*")
                 .contains("⏸️ *1 ITEM FORA DO AR!* 😱")
                 .contains("🍔 *X-Bacon*\n🥇 1º mais vendido")
-                .contains("💰 Cerca de R$ 140 por dia")
+                .doesNotContain("R$")
                 .endsWith("👉 Confiram agora e bora reativar! 🚀🔥"));
         // o aviso comum não repete o campeão
         assertThat(wpp.enviadas).noneMatch(m -> m.texto().contains("Item pausado"));
         assertThat(MensagensItens.resumoTop(new ItensTop.Item(2, "Coca 2L", 300, new BigDecimal("2400"), false,
-                new BigDecimal("1302.40"), new BigDecimal("0.183")))).isEqualTo("2º mais vendido, cerca de R$ 1.302 por dia · 18% das vendas no iFood");
+                new BigDecimal("1302.40"), new BigDecimal("0.183")))).isEqualTo("2º mais vendido · 18% das vendas no iFood");
     }
 
     @Test

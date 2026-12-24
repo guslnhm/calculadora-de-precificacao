@@ -75,11 +75,9 @@ class MensagensItensTest {
 
                 🥪 *Sanduíche Parma com Brie e Rúcula*
                 🥈 2º mais vendido (6% das vendas no iFood)
-                💰 Cerca de R$ 36 por dia
 
                 🥐 *Croissant Francês*
                 🥉 3º mais vendido (5% das vendas no iFood)
-                💰 Cerca de R$ 33 por dia
 
                 📉 Enquanto estiverem pausados, essas vendas não acontecem!
 
@@ -105,15 +103,13 @@ class MensagensItensTest {
 
                 🥪 *Sanduíche Parma com Brie e Rúcula*
                 🥈 2º mais vendido (6% das vendas no iFood)
-                💰 Cerca de R$ 36 por dia
                 ⏰ Pausado desde 09/11
 
                 🥐 *Croissant Francês*
                 🥉 3º mais vendido (5% das vendas no iFood)
-                💰 Cerca de R$ 33 por dia
                 ⏰ Pausado desde 17:22
 
-                📉 Juntos, são 11% das vendas no iFood (cerca de R$ 70 por dia) parados!
+                📉 Juntos, são 11% das vendas no iFood parados!
 
                 ⏸️ Além disso, *2 itens* do cardápio estão pausados.
 

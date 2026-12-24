@@ -96,8 +96,6 @@ public final class MensagensItens {
     public record Campeao(String loja, Pausa pausa, ItensTop.Item top) {
     }
 
-    private static final java.text.NumberFormat REAIS = java.text.NumberFormat.getIntegerInstance(java.util.Locale.forLanguageTag("pt-BR"));
-
     /**
      * Alerta sério quando um dos 5 itens mais vendidos da loja é pausado: bem espaçado e com emojis, para chamar
      * atenção no grupo. Ex.:
@@ -110,11 +108,9 @@ public final class MensagensItens {
      *
      * 🥪 *Sanduíche Parma com Brie e Rúcula*
      * 🥈 2º mais vendido (6% das vendas no iFood)
-     * 💰 Cerca de R$ 36 por dia
      *
      * 🥐 *Croissant Francês*
      * 🥉 3º mais vendido (5% das vendas no iFood)
-     * 💰 Cerca de R$ 33 por dia
      *
      * 📉 Enquanto estiverem pausados, essas vendas não acontecem!
      *
@@ -162,15 +158,12 @@ public final class MensagensItens {
         return porLoja;
     }
 
-    /** "🥪 *Nome*", "🥈 2º mais vendido (6% das vendas no iFood)", "💰 Cerca de R$ 36 por dia" e, se vier, desde quando. */
+    /** "🥪 *Nome*", "🥈 2º mais vendido (6% das vendas no iFood)" e, se vier, desde quando. */
     private static void blocoCampeao(List<String> l, Campeao c, java.time.LocalDate hoje, ZoneId zona) {
         ItensTop.Item t = c.top();
         l.add(emojiItem(c.pausa().nome()) + " *" + c.pausa().nome() + "*" + contexto(c.pausa().contexto()));
         Integer pct = porcentagem(t.participacao());
         l.add(medalha(t.posicao()) + " " + t.posicao() + "º mais vendido" + (pct == null ? "" : " (" + pct + "% das vendas no iFood)"));
-        if (t.valorDia() != null && t.valorDia().signum() > 0) {
-            l.add("💰 Cerca de R$ " + REAIS.format(t.valorDia().setScale(0, java.math.RoundingMode.HALF_UP)) + " por dia");
-        }
         if (hoje != null && c.pausa().inicio() != null) {
             java.time.ZonedDateTime z = c.pausa().inicio().atZoneSameInstant(zona);
             l.add("⏰ Pausado desde " + (z.toLocalDate().equals(hoje) ? z.format(HH_MM)
@@ -281,12 +274,9 @@ public final class MensagensItens {
         return padrao;
     }
 
-    /** "1º mais vendido, cerca de R$ 1.302 por dia · 18% das vendas no iFood". */
+    /** "1º mais vendido · 18% das vendas no iFood". */
     static String resumoTop(ItensTop.Item t) {
         StringBuilder sb = new StringBuilder(t.posicao() + "º mais vendido");
-        if (t.valorDia() != null && t.valorDia().signum() > 0) {
-            sb.append(", cerca de R$ ").append(REAIS.format(t.valorDia().setScale(0, java.math.RoundingMode.HALF_UP))).append(" por dia");
-        }
         if (t.participacao() != null && t.participacao().signum() > 0) {
             int pct = t.participacao().multiply(java.math.BigDecimal.valueOf(100)).setScale(0, java.math.RoundingMode.HALF_UP).intValue();
             sb.append(" · ").append(Math.max(pct, 1)).append("% das vendas no iFood");
@@ -353,15 +343,13 @@ public final class MensagensItens {
      *
      * 🥪 *Sanduíche Parma com Brie e Rúcula*
      * 🥈 2º mais vendido (6% das vendas no iFood)
-     * 💰 Cerca de R$ 36 por dia
      * ⏰ Pausado desde 15/11
      *
      * 🥐 *Croissant Francês*
      * 🥉 3º mais vendido (5% das vendas no iFood)
-     * 💰 Cerca de R$ 33 por dia
      * ⏰ Pausado desde 07:40
      *
-     * 📉 Juntos, são 11% das vendas no iFood (cerca de R$ 69 por dia) parados!
+     * 📉 Juntos, são 11% das vendas no iFood parados!
      *
      * ⏸️ Além disso, *4 itens* do cardápio estão pausados.
      *
@@ -408,28 +396,22 @@ public final class MensagensItens {
         return String.join("\n", l);
     }
 
-    /** "📉 Juntos, são 11% das vendas no iFood (cerca de R$ 69 por dia) parados!" ou, com um só, a frase no singular. */
+    /** "📉 Juntos, são 11% das vendas no iFood parados!" ou, com um só, a frase no singular. */
     private static String somaCampeoes(List<Campeao> tops) {
         java.math.BigDecimal part = java.math.BigDecimal.ZERO;
-        java.math.BigDecimal dia = java.math.BigDecimal.ZERO;
         for (Campeao c : tops) {
             if (c.top().participacao() != null) {
                 part = part.add(c.top().participacao());
             }
-            if (c.top().valorDia() != null) {
-                dia = dia.add(c.top().valorDia());
-            }
         }
         Integer pct = porcentagem(part);
-        String valor = dia.signum() > 0 ? "cerca de R$ " + REAIS.format(dia.setScale(0, java.math.RoundingMode.HALF_UP)) + " por dia" : null;
         if (tops.size() == 1) {
             return "📉 Enquanto estiver pausado, essa venda não acontece!";
         }
-        if (pct == null && valor == null) {
+        if (pct == null) {
             return "📉 Enquanto estiverem pausados, essas vendas não acontecem!";
         }
-        return "📉 Juntos, são " + (pct != null ? pct + "% das vendas no iFood" + (valor != null ? " (" + valor + ")" : "") : valor)
-                + " parados!";
+        return "📉 Juntos, são " + pct + "% das vendas no iFood parados!";
     }
 
     private static String desde(OffsetDateTime inicio, java.time.LocalDate hoje, ZoneId zona) {
