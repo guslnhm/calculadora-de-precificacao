@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { cardapioApi } from "../services/api";
 import { cores, desdeAgora, pilula, s } from "../components/monitor/ui";
 import CardapioLoja from "../components/cardapio/CardapioLoja";
+import { AvisosPorLoja, ModoDaLoja } from "../components/cardapio/ModoAvisoItens";
 
 const PROBLEMAS = {
   PAUSADO: { rotulo: "pausado", cor: cores.amarelo },
@@ -143,6 +144,7 @@ function TopVendidos({ merchantId }) {
           </tbody>
         </table>
       )}
+      <ModoDaLoja merchantId={merchantId} />
     </div>
   );
 }
@@ -213,6 +215,7 @@ export default function CardapioPage() {
       {merchantId && loja && <TopVendidos merchantId={merchantId} />}
       {merchantId && loja && <CardapioLoja key={merchantId} loja={loja} onMudou={carregarLojas} />}
       {merchantId && lojas !== null && !loja && <div style={s.aviso}>Loja não encontrada.</div>}
+      {!merchantId && lojas !== null && lojas.length > 0 && <AvisosPorLoja />}
       {!merchantId && lojas !== null && lojas.length > 0 && <ParadosAgora onAbrir={escolher} />}
     </div>
   );

@@ -462,6 +462,8 @@ export const whatsappApi = {
 export const cardapioApi = {
   lojas: () => requisicao("GET", "/cardapio/lojas"),
   itensTop: () => requisicao("GET", "/painel/itens-top"),
+  avisoModos: () => requisicao("GET", "/painel/itens-aviso"),
+  salvarAvisoModo: (merchantId, modo) => requisicao("PUT", `/painel/itens-aviso/${encodeURIComponent(merchantId)}`, { modo }),
   pausados: () => requisicao("GET", "/cardapio/pausados"),
   cardapio: (merchantId, atualizar = false) =>
     requisicao("GET", `/cardapio/${encodeURIComponent(merchantId)}${atualizar ? "?atualizar=true" : ""}`),

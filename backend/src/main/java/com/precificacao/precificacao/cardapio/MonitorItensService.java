@@ -242,44 +242,51 @@ public class MonitorItensService {
         if (cfg.avisarObrigatorios()) {
             enviarPorGrupo(mudancas, "itens-obrigatorio", MensagensItens::mensagemObrigatorios);
         }
-        // item do top 5 de vendas pausado: alerta sério na hora, mesmo com o aviso geral desligado
         Map<Long, MensagensItens.Campeao> campeoes = campeoes(mudancas);
-        if (!campeoes.isEmpty()) {
-            enviarPorGrupo(mudancas, "itens-campeao", lista -> MensagensItens.mensagemCampeoes(lista.stream()
+        Set<String> todosItens = new java.util.HashSet<>();
+        for (Mudancas m : mudancas) {
+            if (ModoAvisoItens.TODOS.equals(modo(m.merchantId()))) {
+                todosItens.add(m.merchantId());
+            }
+        }
+        // modo "só campeões": item do top 5 pausado gera o alerta sério; os outros itens ficam para o resumo do dia
+        List<Mudancas> soCampeoes = mudancas.stream().filter(m -> !todosItens.contains(m.merchantId())).toList();
+        if (soCampeoes.stream().flatMap(m -> m.pausados().stream()).anyMatch(p -> campeoes.containsKey(p.id()))) {
+            enviarPorGrupo(soCampeoes, "itens-campeao", lista -> MensagensItens.mensagemCampeoes(lista.stream()
                     .flatMap(m -> m.pausados().stream()).map(p -> campeoes.get(p.id())).filter(Objects::nonNull)
                     .collect(java.util.stream.Collectors.toCollection(ArrayList::new))));
-            // o aviso comum não repete o item campeão
-            mudancas = mudancas.stream().map(m -> new Mudancas(m.merchantId(), m.loja(),
-                    m.pausados().stream().filter(p -> !campeoes.containsKey(p.id())).toList(), m.voltaram(),
-                    m.obrigatorios())).filter(m -> !m.vazia()).toList();
-            if (mudancas.isEmpty()) {
-                return;
+        }
+        // modo "todos os itens": qualquer item pausado, com o indicador de top 5
+        List<Mudancas> todas = mudancas.stream()
+                .filter(m -> todosItens.contains(m.merchantId()) && !m.pausados().isEmpty()).toList();
+        if (!todas.isEmpty()) {
+            List<Grupo> gs = grupos.listar(true);
+            if (todas.stream().allMatch(m -> GrupoWhatsappRepository.gruposDaLoja(gs, m.merchantId()).isEmpty())) {
+                log.warn("[itens sem grupo] {}", MensagensItens.mensagem(todas, false, zona, agora()));
             }
+            enviarPorGrupo(todas, "itens", lista -> MensagensItens.mensagemTodos(lista, campeoes, zona, agora()));
         }
-        // aviso na hora desligado (MONITOR_ITENS_AVISAR_PAUSAS=false): as pausas ficam registradas e entram no resumo do dia
-        if (!cfg.avisarPausas()) {
-            return;
+    }
+
+    /** Modo de aviso da loja (só campeões ou todos os itens); sem a tabela de modos, o padrão da configuração. */
+    String modo(String merchantId) {
+        String padrao = cfg.avisarPausas() ? ModoAvisoItens.TODOS : ModoAvisoItens.CAMPEOES;
+        if (modos == null) {
+            return padrao;
         }
-        List<Grupo> todos = grupos.listar(true);
-        Map<Long, List<Mudancas>> porGrupo = new LinkedHashMap<>();
-        Map<Long, Grupo> grupoPorId = new HashMap<>();
-        for (Mudancas m : mudancas) {
-            for (Grupo g : GrupoWhatsappRepository.gruposDaLoja(todos, m.merchantId())) {
-                porGrupo.computeIfAbsent(g.id(), k -> new ArrayList<>()).add(m);
-                grupoPorId.put(g.id(), g);
-            }
+        try {
+            return modos.modo(merchantId);
+        } catch (RuntimeException e) {
+            log.warn("Modo de aviso de {} não lido: {}", merchantId, e.getMessage());
+            return padrao;
         }
-        if (porGrupo.isEmpty()) {
-            log.warn("[itens sem grupo] {}", MensagensItens.mensagem(mudancas, false, zona, agora()));
-        }
-        porGrupo.forEach((id, lista) -> {
-            Grupo g = grupoPorId.get(id);
-            // só "item pausado": retorno de item não gera mensagem
-            String texto = MensagensItens.mensagem(lista, false, zona, agora());
-            if (!texto.isBlank()) {
-                envio.enviar("itens", g, texto);
-            }
-        });
+    }
+
+    private ModoAvisoItens modos;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setModos(ModoAvisoItens modos) {
+        this.modos = modos;
     }
 
     /** Pausas (item pausado ou categoria inteira) de itens que estão no top 5 de vendas da loja, por id da pausa. */
@@ -364,7 +371,13 @@ public class MonitorItensService {
             if (doGrupo.isEmpty()) {
                 continue;
             }
-            String texto = MensagensItens.resumoDoDia(doGrupo, campeoesAbertos, zona, agora());
+            Set<String> comTodos = new java.util.HashSet<>();
+            porLoja.keySet().forEach(m -> {
+                if (doGrupo.containsKey(nomes.getOrDefault(m, m)) && ModoAvisoItens.TODOS.equals(modo(m))) {
+                    comTodos.add(nomes.getOrDefault(m, m));
+                }
+            });
+            String texto = MensagensItens.resumoDoDia(doGrupo, campeoesAbertos, comTodos, zona, agora());
             envio.enviar("itens-resumo", g, texto);
             enviados.put(g.nome(), texto);
         }

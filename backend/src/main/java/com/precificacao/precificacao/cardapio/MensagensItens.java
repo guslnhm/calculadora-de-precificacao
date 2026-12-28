@@ -325,6 +325,82 @@ public final class MensagensItens {
         return String.join(Mensagens.SEPARADOR, blocos);
     }
 
+    /** Quantos nomes uma lista de itens pausados mostra antes do "… e mais N". */
+    static final int LIMITE_LISTA = 15;
+
+    /**
+     * Aviso na hora para as lojas no modo "todos os itens": qualquer item pausado, e os que estão no top 5 de vendas
+     * aparecem primeiro, com a posição e a % das vendas. Ex.:
+     * <pre>
+     * 🚨 *ITENS PAUSADOS NO IFOOD* 🚨
+     *
+     * 🍔 *BURGER MOEMA*
+     * ⏸️ *3 itens fora do ar*
+     *
+     * 🍔 *X-Bacon*
+     * 🏆 *TOP 5!* 🥇 1º mais vendido (18% das vendas no iFood)
+     *
+     * • Coca 350ml (complemento)
+     * • Batata Frita
+     *
+     * 👉 Confiram agora e bora reativar! 🚀🔥
+     * </pre>
+     * Sem campeão no meio, o título é "⚠️ *ITENS PAUSADOS NO IFOOD*" e o chamado, "reativem o que der".
+     */
+    public static String mensagemTodos(List<Mudancas> lojas, Map<Long, Campeao> campeoes, ZoneId zona, OffsetDateTime agora) {
+        List<Mudancas> comPausa = lojas.stream().filter(m -> !m.pausados().isEmpty()).toList();
+        if (comPausa.isEmpty()) {
+            return "";
+        }
+        boolean temCampeao = comPausa.stream().flatMap(m -> m.pausados().stream()).anyMatch(p -> campeoes.containsKey(p.id()));
+        List<String> l = new ArrayList<>();
+        l.add(temCampeao ? "🚨 *ITENS PAUSADOS NO IFOOD* 🚨" : "⚠️ *ITENS PAUSADOS NO IFOOD*");
+        for (Mudancas m : comPausa) {
+            Map<Integer, Campeao> tops = new java.util.TreeMap<>();
+            Map<String, Pausa> outros = new java.util.LinkedHashMap<>();
+            for (Pausa p : m.pausados()) {
+                Campeao c = campeoes.get(p.id());
+                if (c != null) {
+                    tops.putIfAbsent(c.top().posicao(), new Campeao(m.loja(), p, c.top()));
+                } else {
+                    outros.putIfAbsent(nomeCurto(p) + contexto(p.contexto()), p);
+                }
+            }
+            int total = tops.size() + outros.size();
+            boolean soCategorias = tops.isEmpty() && m.pausados().stream().allMatch(p -> "CATEGORIA".equals(p.problema()));
+            OffsetDateTime inicio = m.pausados().stream().map(Pausa::inicio).filter(java.util.Objects::nonNull)
+                    .min(OffsetDateTime::compareTo).orElse(agora);
+            String desde = Duration.between(inicio, agora).toMinutes() > 15
+                    ? " desde " + inicio.atZoneSameInstant(zona).format(HH_MM) : "";
+            l.add("");
+            l.add(emojiLoja(m.loja()) + " *" + maiusculas(m.loja()) + "*");
+            if (soCategorias) {
+                l.add("⏸️ *" + total + (total == 1 ? " categoria inteira fora do ar*" : " categorias inteiras fora do ar*") + desde);
+            } else {
+                l.add("⏸️ *" + total + (total == 1 ? " item fora do ar*" : " itens fora do ar*") + desde);
+            }
+            for (Campeao c : tops.values()) {
+                ItensTop.Item t = c.top();
+                Integer pct = porcentagem(t.participacao());
+                l.add("");
+                l.add(emojiItem(c.pausa().nome()) + " *" + c.pausa().nome() + "*" + contexto(c.pausa().contexto()));
+                l.add("🏆 *TOP 5!* " + medalha(t.posicao()) + " " + t.posicao() + "º mais vendido"
+                        + (pct == null ? "" : " (" + pct + "% das vendas no iFood)"));
+            }
+            if (!outros.isEmpty()) {
+                l.add("");
+                outros.keySet().stream().limit(LIMITE_LISTA)
+                        .forEach(n -> l.add("• " + (soCategorias ? n.replace(" (categoria inteira)", "") : n)));
+                if (outros.size() > LIMITE_LISTA) {
+                    l.add("• … e mais " + (outros.size() - LIMITE_LISTA));
+                }
+            }
+        }
+        l.add("");
+        l.add(temCampeao ? "👉 Confiram agora e bora reativar! 🚀🔥" : "👉 Confiram na loja e reativem o que der! ✅");
+        return String.join("\n", l);
+    }
+
     /** Resumo do início do dia sem o ranking de mais vendidos (só a contagem de pausados). */
     public static String resumoDoDia(Map<String, List<Pausa>> porLoja, ZoneId zona, OffsetDateTime agora) {
         return resumoDoDia(porLoja, Map.of(), zona, agora);
@@ -358,6 +434,15 @@ public final class MensagensItens {
      */
     public static String resumoDoDia(Map<String, List<Pausa>> porLoja, Map<Long, Campeao> campeoes, ZoneId zona,
                                      OffsetDateTime agora) {
+        return resumoDoDia(porLoja, campeoes, java.util.Set.of(), zona, agora);
+    }
+
+    /**
+     * Igual ao de cima, mas as lojas em {@code lojasComTodos} (modo "todos os itens") recebem também o nome de cada
+     * um dos outros itens pausados, e não só a contagem.
+     */
+    public static String resumoDoDia(Map<String, List<Pausa>> porLoja, Map<Long, Campeao> campeoes,
+                                     java.util.Set<String> lojasComTodos, ZoneId zona, OffsetDateTime agora) {
         java.time.LocalDate hoje = agora.atZoneSameInstant(zona).toLocalDate();
         List<String> l = new ArrayList<>();
         l.add("☀️ *BOM DIA! RESUMO DOS ITENS PAUSADOS* · " + hoje.format(DateTimeFormatter.ofPattern("dd/MM")));
@@ -370,8 +455,12 @@ public final class MensagensItens {
                             p -> new Campeao(e.getKey(), p, campeoes.get(p.id()).top()), (x, y) -> x,
                             java.util.LinkedHashMap::new))).values());
             tops.sort(java.util.Comparator.comparingInt(c -> c.top().posicao()));
-            int outros = new LinkedHashSet<>(e.getValue().stream().filter(p -> !campeoes.containsKey(p.id()))
-                    .map(p -> p.tipo() + "|" + (p.nome() == null ? p.categoria() : p.nome())).toList()).size();
+            Map<String, Pausa> outrosPorNome = new java.util.LinkedHashMap<>();
+            e.getValue().stream().filter(p -> !campeoes.containsKey(p.id()))
+                    .sorted(java.util.Comparator.comparing(Pausa::inicio, java.util.Comparator.nullsLast(java.util.Comparator.naturalOrder())))
+                    .forEach(p -> outrosPorNome.putIfAbsent(nomeCurto(p) + contexto(p.contexto()), p));
+            int outros = outrosPorNome.size();
+            boolean listar = lojasComTodos.contains(e.getKey());
             l.add("");
             l.add(emojiLoja(e.getKey()) + " *" + maiusculas(e.getKey()) + "*");
             if (!tops.isEmpty()) {
@@ -388,7 +477,15 @@ public final class MensagensItens {
                     l.add("");
                 }
                 l.add("⏸️ " + (tops.isEmpty() ? "" : "Além disso, ") + "*" + outros
-                        + (outros == 1 ? " item* do cardápio está pausado." : " itens* do cardápio estão pausados."));
+                        + (outros == 1 ? " item* do cardápio está pausado" : " itens* do cardápio estão pausados")
+                        + (listar ? ":" : "."));
+                if (listar) {
+                    outrosPorNome.entrySet().stream().limit(LIMITE_LISTA).forEach(o ->
+                            l.add("• " + o.getKey() + desde(o.getValue().inicio(), hoje, zona)));
+                    if (outros > LIMITE_LISTA) {
+                        l.add("• … e mais " + (outros - LIMITE_LISTA));
+                    }
+                }
             }
             l.add("");
             l.add(tops.isEmpty() ? "👉 Confiram na loja e reativem o que já der! ✅" : "👉 Confiram na loja e bora reativar! 🚀🔥");
