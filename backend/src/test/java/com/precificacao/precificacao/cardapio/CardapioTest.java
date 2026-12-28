@@ -109,7 +109,8 @@ public class CardapioTest {
         MonitorProperties mcfg = new MonitorProperties(true, true, 30, 2, List.of("ERROR"), true, 30, true, List.of(),
                 4, 60, 10, "08:00");
         IfoodProperties ifp = new IfoodProperties("", "", "http://x", "America/Sao_Paulo", 5, 4);
-        MonitorItensService comTop = new MonitorItensService(new ItensProperties(true, 10, true, true, true, 2, List.of(), "10:00", true, false),
+        // padrão "só campeões" (MONITOR_ITENS_AVISAR_PAUSAS=false): só o item do top 5 gera mensagem na hora
+        MonitorItensService comTop = new MonitorItensService(new ItensProperties(true, 10, true, true, true, 2, List.of(), "10:00", false, false),
                 mcfg, new LeitorCardapio(ifood, relogio), repo, monitorRepo, grupos,
                 new EnvioWhatsapp(mcfg, wpp, monitorRepo, relogio), relogio, ifp, itensTop);
         comTop.ciclo(); // 1ª leitura: guarda o cardápio (preços para a estimativa)
@@ -134,10 +135,59 @@ public class CardapioTest {
                 .contains("🍔 *X-Bacon*\n🥇 1º mais vendido")
                 .doesNotContain("R$")
                 .endsWith("👉 Confiram agora e bora reativar! 🚀🔥"));
-        // o aviso comum não repete o campeão
-        assertThat(wpp.enviadas).noneMatch(m -> m.texto().contains("Item pausado"));
+        // modo só campeões: item fora do top não gera mensagem na hora
+        wpp.enviadas.clear();
+        relogio.passar(Duration.ofMinutes(10));
+        ifood.statusOpcao("o-coca", "UNAVAILABLE");
+        comTop.ciclo();
+        assertThat(wpp.enviadas).isEmpty();
         assertThat(MensagensItens.resumoTop(new ItensTop.Item(2, "Coca 2L", 300, new BigDecimal("2400"), false,
                 new BigDecimal("1302.40"), new BigDecimal("0.183")))).isEqualTo("2º mais vendido · 18% das vendas no iFood");
+    }
+
+    @Test
+    void lojaNoModoTodosRecebeQualquerItemComIndicadorDeTop5() {
+        jdbc.update("DELETE FROM ifood_item_top");
+        jdbc.update("DELETE FROM ifood_item_aviso_modo");
+        jdbc.update("DELETE FROM ifood_fin_venda WHERE merchant_id = ?", LOJA);
+        MonitorProperties mcfg = new MonitorProperties(true, true, 30, 2, List.of("ERROR"), true, 30, true, List.of(),
+                4, 60, 10, "08:00");
+        IfoodProperties ifp = new IfoodProperties("", "", "http://x", "America/Sao_Paulo", 5, 4);
+        ItensProperties icfg = new ItensProperties(true, 10, true, true, true, 2, List.of(), "10:00", false, false);
+        MonitorItensService svc = new MonitorItensService(icfg, mcfg, new LeitorCardapio(ifood, relogio), repo, monitorRepo,
+                grupos, new EnvioWhatsapp(mcfg, wpp, monitorRepo, relogio), relogio, ifp, itensTop);
+        ModoAvisoItens modos = new ModoAvisoItens(jdbc, icfg);
+        svc.setModos(modos);
+        assertThat(modos.lojas()).singleElement().satisfies(l -> {
+            assertThat(l.modo()).isEqualTo(ModoAvisoItens.CAMPEOES); // padrão da configuração
+            assertThat(l.padrao()).isTrue();
+        });
+        modos.salvar(LOJA, "todos", "Gustavo");
+        assertThat(modos.modo(LOJA)).isEqualTo(ModoAvisoItens.TODOS);
+        assertThat(modos.lojas()).singleElement().satisfies(l -> assertThat(l.padrao()).isFalse());
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> modos.salvar(LOJA, "QUALQUER", "x"))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        svc.ciclo();
+        itensTop.salvar(LOJA, new ItensTop.Leitura(java.time.LocalDate.parse("2026-10-07"), java.time.LocalDate.parse("2026-11-05"),
+                List.of(new ItensTop.ItemLido("X-Bacon", 120, new BigDecimal("4188.00")))), "teste");
+        relogio.passar(Duration.ofMinutes(10));
+        ifood.statusItem("i-xbacon", "UNAVAILABLE");
+        ifood.statusOpcao("o-coca", "UNAVAILABLE");
+        svc.ciclo();
+        assertThat(wpp.para("zs-group")).containsExactly("""
+                🚨 *ITENS PAUSADOS NO IFOOD* 🚨
+
+                🍔 *BURGER MOEMA*
+                ⏸️ *2 itens fora do ar*
+
+                🍔 *X-Bacon*
+                🏆 *TOP 5!* 🥇 1º mais vendido
+
+                • Coca 350ml (complemento)
+
+                👉 Confiram agora e bora reativar! 🚀🔥""");
+        jdbc.update("DELETE FROM ifood_item_aviso_modo");
     }
 
     @Test
@@ -168,7 +218,8 @@ public class CardapioTest {
         ifood.statusOpcao("o-coca", "UNAVAILABLE");
         monitor.ciclo();
         assertThat(wpp.para("zs-group")).containsExactly(
-                "⚠️ *Burger Moema*\n⏸️ *2 itens pausados*:\n• X-Bacon\n• Coca 350ml (complemento)");
+                "⚠️ *ITENS PAUSADOS NO IFOOD*\n\n🍔 *BURGER MOEMA*\n⏸️ *2 itens fora do ar*\n\n• X-Bacon\n• Coca 350ml (complemento)"
+                        + "\n\n👉 Confiram na loja e reativem o que der! ✅");
 
         relogio.passar(Duration.ofMinutes(45));
         wpp.enviadas.clear();
@@ -196,7 +247,8 @@ public class CardapioTest {
         relogio.passar(Duration.ofMinutes(50));
         lojaAberta(true);
         monitor.ciclo();
-        assertThat(wpp.para("zs-group")).containsExactly("⚠️ *Burger Moema*\n⏸️ *Item pausado:* X-Bacon desde 12:10");
+        assertThat(wpp.para("zs-group")).containsExactly("⚠️ *ITENS PAUSADOS NO IFOOD*\n\n🍔 *BURGER MOEMA*\n⏸️ *1 item fora do ar* desde 12:10"
+                + "\n\n• X-Bacon\n\n👉 Confiram na loja e reativem o que der! ✅");
     }
 
     @Test
@@ -206,7 +258,8 @@ public class CardapioTest {
         ifood.statusCategoria("cat-lanches", "UNAVAILABLE");
         ifood.statusItem("i-promo", "UNAVAILABLE"); // categoria ignorada pela configuração
         monitor.ciclo();
-        assertThat(wpp.para("zs-group")).containsExactly("⚠️ *Burger Moema*\n⏸️ *Categoria pausada:* Lanches");
+        assertThat(wpp.para("zs-group")).containsExactly("⚠️ *ITENS PAUSADOS NO IFOOD*\n\n🍔 *BURGER MOEMA*\n⏸️ *1 categoria inteira fora do ar*"
+                + "\n\n• Lanches\n\n👉 Confiram na loja e reativem o que der! ✅");
     }
 
     // ------------------------------------------------------------------ alterações pela tela
